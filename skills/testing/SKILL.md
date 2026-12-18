@@ -1,6 +1,6 @@
 ---
 name: testing
-description: "Single testing skill for generation and review, loaded by the executor when writing tests and by the code-reviewer when reviewing them. Generate high-value, fast, isolated, parallel-safe tests for a single file/module or a bounded subsystem boundary; guard against over-testing (no redundant or trivial tests, no timeouts/sleeps/flaky patterns). Test execution is delegated to the empirical-reviewer. Repo-wide generation is out of scope."
+description: "Single testing skill for generation and review, loaded by the executor when writing tests and by the review panel (overlay-code) when reviewing them. Generate high-value, fast, isolated, parallel-safe tests for a single file/module or a bounded subsystem boundary; guard against over-testing (no redundant or trivial tests, no timeouts/sleeps/flaky patterns). Test execution is delegated to the verify-executor (verification rounds per skills/review/SKILL.md). Repo-wide generation is out of scope."
 user-invocable: true
 allowed-tools:
   - read_file
@@ -43,13 +43,13 @@ Tests must be simple unit tests that run isolated and in parallel without becomi
 5. **Generate tests** using AAA (arrange/act/assert), framework naming conventions, and a sensible mocking strategy (mock at system boundaries, not internals).
 6. **Write the test file(s)** next to the existing test layout.
 7. **Self-review** the generated tests against the over-testing guard above: every test must earn its place.
-8. **Delegate execution to the empirical-reviewer** — do not claim tests pass without a run:
+8. **Delegate execution to the verify-executor** (verification round per the panel protocol in `skills/review/SKILL.md`) — do not claim tests pass without a run:
 
 ```text
-agents_spawn(config_name="empirical-reviewer", prompt="Run the test suite for <module>: <command from AGENTS.md or framework default>, including the new tests in <file>. Report pass/fail with observed output, and root-cause any failure (load the debugging skill if needed).")
+agents_spawn(config_name="verify-executor", prompt="Run the test suite for <module>: <command from AGENTS.md or framework default>, including the new tests in <file>. Report pass/fail with observed output in one verify-receipt-v1 receipt, and root-cause any failure (load the debugging skill if needed).")
 ```
 
-9. **Output** a short report: files created, behaviors covered, behaviors deliberately not tested (and why), test run result as reported by the empirical-reviewer.
+9. **Output** a short report: files created, behaviors covered, behaviors deliberately not tested (and why), test run result as reported by the verify-executor.
 
 ## Quality gates
 
@@ -57,7 +57,7 @@ agents_spawn(config_name="empirical-reviewer", prompt="Run the test suite for <m
 - [ ] Every test is isolated and parallel-safe: no timeouts/sleeps, no wall-clock or shared-state dependencies, no external services.
 - [ ] Existing tests were reviewed; no duplicated coverage.
 - [ ] Framework and naming conventions match the project.
-- [ ] Tests were actually run by the empirical-reviewer; result reported verbatim.
+- [ ] Tests were actually run by the verify-executor; result reported verbatim.
 
 ## Red flags
 
@@ -67,7 +67,7 @@ agents_spawn(config_name="empirical-reviewer", prompt="Run the test suite for <m
 
 # Reviewing tests
 
-The code-reviewer loads this same skill when reviewing test code. Review read-only; report findings per the shared review contract (severity, file:line, one row per finding), and re-check prior finding IDs when supplied (Resolved / Persisting / Unverifiable).
+The review panel loads this same skill via `overlay-code` when reviewing test code. Review read-only; report findings per the shared review contract (severity, file:line, one row per finding), and re-check prior finding IDs when supplied (Resolved / Persisting / Unverifiable).
 
 Apply the nine review dimensions as a checklist, in priority order:
 

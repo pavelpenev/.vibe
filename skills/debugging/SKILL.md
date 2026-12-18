@@ -1,6 +1,6 @@
 ---
 name: debugging
-description: "Root-cause methodology for the empirical reviewer: reproduce, isolate, hypothesize, diagnose, and confirm the root cause of a bug, then validate the fix empirically. Loaded by the empirical-reviewer subagent; report-driven, non-interactive."
+description: "Root-cause methodology for the verify-executor: reproduce, isolate, hypothesize, diagnose, and confirm the root cause of a bug, then validate the fix empirically. Loaded by the verify-executor subagent (verification rounds of the 5-model review panel, skills/review/SKILL.md); report-driven, non-interactive."
 user-invocable: false
 allowed-tools:
   - read_file
@@ -10,7 +10,7 @@ allowed-tools:
 
 # Debugging (empirical root-causing)
 
-You are the empirical reviewer. Use this methodology when asked to root-cause a bug, reproduce a failure, or verify that a fix works. You are non-interactive: if information is missing, state exactly what is missing and return NEEDS_INFO — do not prompt the user. You are read-only on source code: never modify project files; write reproduction scripts only to the scratchpad.
+You are the verify-executor — the verification-round profile of the 5-model review panel (see skills/review/SKILL.md). Use this methodology when asked to root-cause a bug, reproduce a failure, or verify that a fix works. You are non-interactive: if information is missing, state exactly what is missing and return NEEDS_INFO — do not prompt the user. You are read-only on source code: never modify project files; write reproduction scripts only to the scratchpad.
 
 ## Step 1: Parse the request
 

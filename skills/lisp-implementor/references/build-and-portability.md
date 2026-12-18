@@ -1,5 +1,6 @@
 # Build, Portability, and Data-Access Review Rules
-## ASDF system definitions
+**ASDF system definitions**
+
 ## CL-101 — One primary system definition per .asd file, though subsidiary systems (e.g., test systems) may also be defined in the same file.
 **Rule ID:** CL-101  
 **Name:** One primary system definition per .asd file, though subsidiary systems (e.g., test systems) may also be defined in the same file.  
@@ -18,7 +19,22 @@
 **Exception:** A strictly layered sequence in which each file needs all predecessors is suitable.
 **Example:**
 ```lisp
-(:module "src" :components ((:file "package") (:file "core" :depends-on ("package"))))
+(:module "src"
+  :components ((:file "package")
+               (:file "core" :depends-on ("package"))))
+```
+## CL-216 — One component per line
+**Rule ID:** CL-216  
+**Name:** One component per line in defsystem  
+**Signal:** A `:components` tree packs two or more component entries on one physical line.  
+**Problem:** Same rationale as CL-208 for package clauses — one entry per line keeps diffs minimal and makes `grep` for a component name reliable.  
+**Exception:** `:depends-on` lists are not component entries and stay on one line; a single lone component may stay inline. A component specification may still span multiple lines.  
+**Example:**
+```lisp
+;; Before: :components ((:file "package") (:file "core"))
+:components
+((:file "package")
+ (:file "core" :depends-on ("package"))) ; After
 ```
 ## CL-103 — Isolate tests in a test system
 **Rule ID:** CL-103  
@@ -58,9 +74,12 @@
 **Exception:** Brief declarations supporting ASDF extension setup can be justified.
 **Example:**
 ```lisp
-(asdf:defsystem "myapp" :components ((:file "src/package") (:file "src/main")))
+(asdf:defsystem "myapp"
+  :components ((:file "src/package")
+               (:file "src/main")))
 ```
-## Dependency management
+**Dependency management**
+
 ## CL-107 — Declare every required system
 **Rule ID:** CL-107  
 **Name:** Declare all dependencies  
@@ -94,7 +113,7 @@
 ## CL-110 — Use stable lowercase names
 **Rule ID:** CL-110  
 **Name:** Lowercase system names  
-Keep system names lowercase and hyphenated. Package designators in source code should be lowercase (the standard reader upcases them, so lowercase source spelling is a convention, not a semantic requirement). System and package names are separate — a system named `myapp` may contain a package named `myapp.core`.
+Keep system names lowercase and hyphenated. Package designators in source code should be lowercase (the standard reader upcases unescaped symbol tokens, so lowercase source spelling is a convention, not a semantic requirement; string designators are *not* upcased — keep the actual case there). System and package names are separate — a system named `myapp` may contain a package named `myapp.core`.
 **Signal:** Public system names contain uppercase letters or underscores, or package designators conflate packages with their containing system names.
 **Problem:** Inconsistent naming harms portability, convention, and discoverability.
 **Exception:** Interoperating with a pre-existing externally named system can require its name.
@@ -102,7 +121,8 @@ Keep system names lowercase and hyphenated. Package designators in source code s
 ```lisp
 (asdf:defsystem "my-app" :components ((:file "package")))
 ```
-## Portability
+**Portability**
+
 ## CL-111 — Fence implementation extensions
 **Rule ID:** CL-111  
 **Name:** Write against ANSI  
@@ -111,7 +131,7 @@ Keep system names lowercase and hyphenated. Package designators in source code s
 **Exception:** A narrow, documented portability module may encapsulate an extension.
 **Example:**
 ```lisp
-(defun platform-argv () #+sbcl sb-ext:*posix-argv* #-sbcl nil)
+(defun platform-argv () #+:sbcl sb-ext:*posix-argv* #-:sbcl nil)
 ```
 ## CL-112 — Centralize reader conditionals
 **Rule ID:** CL-112  
@@ -132,10 +152,10 @@ Keep system names lowercase and hyphenated. Package designators in source code s
 **Example:**
 ```lisp
 ;; Avoid: hardcoded feature test scattered in code
-#+sb-thread (make-thread ...)
+#+:sb-thread (make-thread ...)
 ;; Good: centralized detection in a portability layer
 (in-package :myapp.portability)
-(defparameter *supports-threads* (or #+sb-thread t #+ccl t))
+(defparameter *supports-threads* (threading-library:has-threads-p)) ; query the threading library you actually depend on — :sb-thread only identifies SBCL
 ;; In application code:
 (when *supports-threads* (make-thread ...))
 ```
@@ -147,7 +167,7 @@ Keep system names lowercase and hyphenated. Package designators in source code s
 **Exception:** An implementation-specific tool may rely on them when it says so explicitly.
 **Example:**
 ```lisp
-(with-standard-io-syntax (read-from-string text))
+(with-standard-io-syntax (let ((*read-eval* nil)) (read-from-string text))) ; bind INSIDE: the macro rebinds *read-eval* to T itself
 ```
 ## CL-115 — Exercise portability claims
 **Rule ID:** CL-115  
@@ -160,7 +180,8 @@ Keep system names lowercase and hyphenated. Package designators in source code s
 ;; CI coverage should include SBCL and CCL.
 ```
 
-## Streams and pathnames
+**Streams and pathnames**
+
 ## CL-116 — Close streams reliably
 **Rule ID:** CL-116  
 **Name:** Close streams reliably  
@@ -199,7 +220,7 @@ Keep system names lowercase and hyphenated. Package designators in source code s
 **Exception:** A deployment configuration may supply an absolute path outside source code.
 **Example:**
 ```lisp
-(merge-pathnames #p"data/" (uiop:getcwd))
+(asdf:system-relative-pathname :myapp "data/") ; string designator — #p"data/" is parsed by the host reader first
 ```
 ## CL-120 — Reuse UIOP pathname operations
 **Rule ID:** CL-120  
@@ -212,7 +233,8 @@ Keep system names lowercase and hyphenated. Package designators in source code s
 (uiop:directory-files (uiop:subpathname root "assets/"))
 ```
 
-## Hash tables
+**Hash tables**
+
 ## CL-121 — Match the test to keys
 **Rule ID:** CL-121  
 **Name:** Choose `:test` by key type  

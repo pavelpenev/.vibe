@@ -32,6 +32,11 @@ whoami_cache.json
 vibehistory
 trusted_folders.toml
 
+# Runtime auth, active app servers, and subscriptions
+auth_mechanism.json
+active/
+subscriptions/
+
 # Python artifacts
 *.pyc
 __pycache__/
@@ -42,6 +47,9 @@ worktrees/
 
 # Lock files
 *.lock
+
+# Live session runtime state
+pending-callbacks/
 
 # Local per-project workspace files
 workspaces/

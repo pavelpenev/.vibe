@@ -3,7 +3,7 @@
 ## CL-14 — Two-Space Indentation Base
 **Signal:** Indentation uses tab characters or advances by a width other than two spaces as the default nesting increment.
 **Problem:** Inconsistent horizontal structure makes Lisp forms harder to scan and edits render differently across tools.
-**Exception:** Semantic indentation (CL-18) overrides the two-space default for standard forms where editor convention dictates wider alignment — `let` bindings at four spaces, `cond` clauses on their own lines, etc. The two-space rule is the baseline; SLIME/SLY semantic indentation is authoritative for standard forms.
+**Exception:** Semantic indentation (CL-18) overrides the two-space default for standard forms where editor convention dictates wider alignment — `let` binding pairs aligned under the first binding, `cond` clauses on their own lines, etc. The two-space rule is the baseline; SLIME/SLY semantic indentation is authoritative for standard forms.
 **Example:**
 ```lisp
 ;; Two-space baseline for ordinary calls:
@@ -42,10 +42,10 @@
 (defun stop () :stopped)
 ```
 
-## CL-17 — One-Hundred-Column Lines
-**Signal:** Lines exceed 100 columns, unless the repository visibly applies a tighter 80- or 72-column convention.
+## CL-17 — Configured-Width Lines
+**Signal:** Lines exceed the configured project/path width; the default is 119 columns unless an explicit project or path policy, or `--line-width`, overrides it.
 **Problem:** Long lines impair side-by-side reading and produce unwieldy diffs.
-**Exception:** Follow the project’s established shorter limit where one is evident.
+**Exception:** Follow an explicit project or path policy, or the `--line-width` value, where one is supplied.
 **Example:**
 ```lisp
 (process-request request
@@ -65,7 +65,7 @@
       (report-empty)))
 ```
 
-Use four spaces from the operator for `let` and `let*` binding pairs, then two spaces from the opening parenthesis of the `let` form for their bodies.
+Align `let`/`let*` binding pairs under the first binding pair, then indent the body two spaces from the opening parenthesis of the `let` form.
 Put each `cond`, `case`, or `typecase` clause on its own line and indent its body beneath the clause.
 Keep a short definition lambda list on its opening line; otherwise continue it cleanly and indent the body two spaces.
 Place one `defclass` slot per line with slot options aligned; align major `loop` clauses beneath `loop` and indent nested clauses further.
@@ -100,9 +100,9 @@ Use `;;;;` at column zero for file headers or major divisions, and `;;;` at colu
 Use `;;` within forms at the code’s indentation; reserve `;` for an end-of-line note separated from code by one space.
 
 ## CL-21 — Docstrings for Public Definitions
-**Signal:** Exported functions, macros, generic functions, types, classes, packages, or externally meaningful slots lack documentation strings.
-**Problem:** Public callers need an interface contract available through standard Lisp introspection.
-**Exception:** Internal helpers may instead use a nearby `;;` explanation when that is more useful.
+**Signal:** Exported functions, macros, generic functions, types, classes, packages, or externally meaningful slots lack documentation strings. Every hand-written `defclass` gets a class-level `(:documentation ...)`, exported or not, subject to governing principle 2.
+**Problem:** Public callers need an interface contract available through standard Lisp introspection; a class without a docstring has no stated role or instance protocol.
+**Exception:** Internal helpers may instead use a nearby `;;` explanation when that is more useful. The class docstring should also record the rationale for representation decisions a reader will question — notably a closed `kind`/enum slot chosen over subclasses (CL-215).
 **Example:**
 ```lisp
 (defun open-session (endpoint)
@@ -147,10 +147,68 @@ Prefer comments that record a non-obvious decision, constraint, trade-off, or su
 **Example:**
 ```lisp
 #+(or)
-(expensive-experiment input)
-
-#-(and)
-(legacy-path input)
+(expensive-experiment input)   ; committed — violates this rule
 ```
 
-Remove obsolete code; use read-time conditionals such as `#+(or)` or `#-(and)` only when conditional compilation is intentional.
+Remove obsolete code; for a supported build variant use a real feature, e.g. `#+:sbcl (sb-ext:save-lisp-and-die ...)`. `#+(or)`/`#-(and)` always suppress their form and are not a way to retain code.
+
+## CL-208 — One Symbol per Line in Package Clauses
+**Signal:** A `defpackage` (or `uiop:define-package`) clause packs several symbols on one line — for `:export` that is any line with 2+ designators; for `:import-from` any line with 2+ designators *after* the source package — or carries an end-of-line `;;` label, or lists alist/plist items several to a line.
+**Problem:** One symbol per line keeps diffs minimal, makes grep for a symbol name reliable, and leaves no ambiguity about trailing comments.
+**Exception:** None for `:export`/`:import-from`; a short `(:use #:cl)` clause stays on one line.
+**Example:**
+```lisp
+;; Avoid: (:export #:start #:stop #:reset) ; public API
+;; Good:
+(defpackage #:myapp.api
+  (:use #:cl)
+  (:export
+   #:start
+   #:stop
+   #:reset))
+```
+
+## CL-209 — No Section Banners
+**Signal:** Comments of the form `;;; ---- Title ----` or similar decorative banner lines.
+**Problem:** Banners are pure navigation noise: they duplicate the semicolon hierarchy (CL-20) and the symbol names, and they rot as code moves.
+**Exception:** None.
+**Example:**
+```lisp
+;; Avoid: ;;; ---- Request processing ----
+;; Good:  ;;; Request processing
+```
+
+## CL-210 — Comment Necessity Test
+**Signal:** A comment restates what the adjacent code obviously does, is a bare label naming the next single form, duplicates a docstring or comment directly above it, or records process/history (ticket IDs, stage codes, "review fix #N").
+**Scope note:** CL-23 is the narrower rule (keep non-obvious *reasons*, drop mechanical narration); this rule adds the deletion categories — bare labels, duplicates, process residue — and the necessity test for any comment.
+**Problem:** Low-value comments raise maintenance cost and bury the comments that carry real information. Code is not a literate program: a comment earns its place only by clarifying something not obvious from reading the code — a non-obvious decision, constraint, trade-off, or failure mode (CL-23).
+**Exception:** A terse mechanical note is acceptable when an external protocol or workaround cannot be made apparent from the code; a short `;;;` label grouping several related forms under one section is fine (CL-20) — decorative banners are not (CL-209).
+**Example:**
+```lisp
+;; Avoid: ;; scroll keys drive the viewport
+;; Avoid: ;; step 1: enter the critical section
+;; Good:   ;; Ordering is load-bearing: the consumer must see the
+;;         ;; entry before the worker can remove it.
+```
+
+## CL-211 — Docstrings Describe Behavior and Usage, Never Process
+**Signal:** A docstring (or repo doc) narrates implementation mechanics, or contains process residue: review ledgers, work logs, commit narratives, ticket/decision/plan IDs, review-fix tags, scratch-file citations, or line-pinned `file.lisp:N` references. Also flag docstrings that are inaccurate — omitting a secondary return value, or contradicting an adjacent comment — and docstrings over 500 characters (300 preferred).
+**Problem:** Docstrings are the interface contract, available through standard introspection; process notes belong in the issue tracker, and mechanism narration drifts out of date. Inaccurate docstrings actively mislead maintainers.
+**Exception:** File headers may be 2–6 lines; very small self-evident accessors may keep a one-sentence docstring.
+**Example:**
+```lisp
+;; Avoid: "Parses the header. Added in W1; see review fix #3 of FEL-12."
+;; Good:  "Read and parse an HTTP header from STREAM.
+;;          Returns a plist of header fields and, as a second value, the
+;;          position after the header. Signals PARSE-ERROR if malformed."
+```
+
+## CL-212 — Verifiable, Stable Documentation Anchors
+**Signal:** Documentation cites artifacts not present in the repository, pins drifting source line numbers (`file.lisp:123`), or states a convention the repository does not actually enforce (e.g. a universal line-width limit).
+**Problem:** Readers cannot verify what they cannot resolve, line pins go stale on every edit, and false convention claims mislead contributors.
+**Exception:** A citation to an explicitly external, named source is acceptable; historical revision references may be kept when the history itself is the evidence.
+**Example:**
+```lisp
+;; Avoid: ;; see src/wire.lisp:232 for the encoding rule
+;; Good:  ;; wire encoding follows ENCODE-WIRE-MESSAGE in wire.lisp
+```

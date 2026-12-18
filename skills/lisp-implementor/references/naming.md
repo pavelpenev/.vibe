@@ -43,7 +43,7 @@
 ## CL-05 — Plus signs for constants
 **Signal:** Names introduced with `defconstant` should begin and end with `+`.
 **Problem:** The delimiter identifies immutable, globally named values at the use site.
-**Exception:** Variables use earmuffs, not plus signs; constants do not use earmuffs.
+**Exception:** Special (dynamic) variables use earmuffs, not plus signs; lexical variables use neither marker; constants do not use earmuffs.
 **Example:**
 ```lisp
 ;; Avoid: (defconstant *maximum-retries* 3)
@@ -81,7 +81,7 @@
 ```
 
 ## CL-08b — No special marking for internal symbols
-**Signal:** Flag prefix or suffix characters used to distinguish internal helpers, such as `%parse-header`, `_internal-sort`, or `render%-table`.
+**Signal:** Flag prefix or suffix characters used to distinguish internal helpers, such as `%parse-header`, `_internal-sort`, or `render%-table`. Reviewers must actively grep for marker-prefixed definitions (`defun %`, `defmacro %`, `defvar %`, `_%`, etc.) every round — this violation is easy to miss by reading alone.
 **Problem:** Package boundaries already separate public from private symbols — `:export` controls visibility. Decorating names with `%`, `_`, or other markers duplicates that mechanism, adds noise, and breaks the lowercase-hyphen naming convention.
 **Exception:** foreign function bindings may use a `%` prefix to distinguish the low-level CFFI binding from its Lisp wrapper (e.g., `%open-fd` is the CFFI binding, `open-fd` is the Lisp wrapper). This is the only permitted use of `%` as a naming marker.
 **Example:**
@@ -104,9 +104,9 @@
   (:use #:cl) (:export #:start-server #:stop-server))
 ```
 
-## CL-10 — Avoid `::` in production
-**Signal:** Search production sources for `package::internal-symbol` references.
-**Problem:** Double-colon access bypasses package boundaries and couples clients to implementation details.
+## CL-10 — Avoid `::` anywhere, including prose
+**Signal:** Search production sources for `package::internal-symbol` references — **in code and in comments, docstrings, and documentation prose alike** (e.g. a grep for `[a-z0-9.-]*::` must come back empty outside tests).
+**Problem:** Double-colon access bypasses package boundaries and couples clients to implementation details; a `::` in prose teaches the same bypass and goes stale as internals are renamed.
 **Exception:** Test packages may use `::` to exercise non-exported behavior directly.
 **Example:**
 ```lisp
@@ -234,13 +234,14 @@
 ```
 
 ## CL-167 — Localize reader conditionals
+**Scope note:** Portability/profile counterpart of CL-112 in build-and-portability.md (which governs centralizing reader conditionals); cite CL-112 for build/portability reviews, CL-167 when found during naming sweeps.
 **Signal:** Search ordinary implementation code for scattered `#+` and `#-` forms.
 **Problem:** A portability boundary keeps platform variation understandable and prevents conditional logic from pervading the program.
 **Exception:** ASDF system definitions may conditionally include components.
 **Example:**
 ```lisp
 ;; Keep implementation-specific selection in one portability module.
-#+sbcl (defun monotonic-time () ...)
+#+:sbcl (defun monotonic-time () ...)
 ```
 
 ## CL-168 — Package-local nicknames

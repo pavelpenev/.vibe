@@ -16,7 +16,7 @@
 **Example:**
 ```lisp
 ;; Before: (error "bad id")
-(error 'invalid-request-error :id id) ; After
+(error 'invalid-request-error :id id) ; After — :id slot defined on the condition
 ```
 ### CL-27 — Choose the handler's unwind behavior
 **Signal:** `handler-case` is used to inspect, log, or restart after a condition.
@@ -29,7 +29,7 @@
   (restart-case
     (if (valid-p data)
         (make-record data)
-        (error 'parse-error :data data))
+        (error 'app-parse-error :data data)) ; application condition with a :data slot (CL:PARSE-ERROR has no such initarg)
     (use-value (new-value)
       :report "Use a default value instead"
       new-value)
@@ -44,12 +44,12 @@
 **Example:**
 ```lisp
 ;; Before: (error 'invalid-request-error :id id)
-(restart-case (error 'invalid-request-error :id id) (use-value (value) value)) ; After
+(restart-case (error 'invalid-request-error :id id) (use-value (value) value)) ; After — :id slot defined
 ```
 ### CL-29 — Do not mask unknown failures
 **Signal:** Production code uses `ignore-errors` or a `t` handler around ordinary work.
 **Problem:** Programming defects disappear, making diagnosis and correctness harder.
-**Exception:** A top-level process boundary or REPL wrapper may contain all conditions deliberately.
+**Exception:** A top-level process boundary or REPL wrapper may contain all conditions deliberately; cleanup forms inside `unwind-protect` (see CL-30) are also legitimate.
 **Example:**
 ```lisp
 ;; Before: (ignore-errors (parse-request input))
@@ -84,9 +84,9 @@
 (name :accessor widget-name :initarg :name :type string :documentation "Display name.") ; After
 ```
 ### CL-33 — Respect the accessor protocol
-**Signal:** Application code uses `slot-value` or broadly uses `with-slots`.
-**Problem:** Direct slot access bypasses accessor methods and future protocol extension.
-**Exception:** `with-slots` is reasonable in the class's own methods or a proven hot loop; `slot-value` is reasonable when no public accessor protocol is intended.
+**Signal:** Application code uses `slot-value` or broadly uses `with-slots`; also, a class defines protocol slots with no `:reader`/`:accessor` at all, forcing `slot-value` on every user including same-package code.
+**Problem:** Direct slot access bypasses accessor methods and future protocol extension; a class without declared accessors has no discoverable interface.
+**Exception:** `with-slots` is reasonable in the class's own methods or a proven hot loop; `slot-value` is reasonable when no public accessor protocol is intended — but then the slot must be genuinely private, and the class docstring should say so.
 **Example:**
 ```lisp
 ;; Before: (slot-value widget 'name)
@@ -107,8 +107,8 @@
 **Exception:** An `:around` method may omit it when deliberately implementing terminal behavior.
 **Example:**
 ```lisp
-;; Before: (defmethod widget-name ((x widget)) (log x) (slot-value x 'name))
-(defmethod widget-name :around ((x widget)) (log x) (call-next-method)) ; After
+;; Before: (defmethod widget-name ((x widget)) (log-access x) (slot-value x 'name))
+(defmethod widget-name :around ((x widget)) (log-access x) (call-next-method)) ; After
 ```
 ### CL-36 — Match the object facility to the data
 **Signal:** `defclass` models plain records, or `defstruct` is stretched to need CLOS behavior.
@@ -119,6 +119,53 @@
 ;; Before: (defclass point () ((x :initarg :x) (y :initarg :y)))
 (defstruct point x y) ; After
 ```
+### CL-213 — Declare the slot protocol in defclass
+**Signal:** A slot's construction input, default, type, or access protocol lives outside its `defclass` slot spec — defaults supplied by a constructor that forwards or `setf`s them, protocol slots with no `:reader`/`:accessor` forcing `slot-value` on all users, or a known domain type left undeclared.
+**Problem:** The class is the interface. When initialization, typing, and access are established by constructor or caller discipline instead of slot options, the slot contract cannot be discovered through introspection and defaults drift between construction paths; bare slots push every user into `slot-value` (CL-33).
+**Exception:** Runtime-derived state belongs in `initialize-instance :after` (CL-57), not `:initform`; declare `:type` only when the class can guarantee it (an unsatisfied `:type` is an error at initialization — do not over-narrow); purely private slots may omit readers when no protocol is intended (CL-33's exception still governs use inside the class's own methods).
+**Example:**
+```lisp
+;; Before: (defclass widget () ((name) (tick))) with defaults set in a make-widget wrapper
+;; After:
+(defclass widget ()
+  "A titled, revisable document unit."
+  ((name :accessor widget-name :initarg :name :initform "untitled" :type string
+         :documentation "Display name.")
+   (tick :reader widget-tick :initarg :tick :initform 0 :type integer
+         :documentation "Monotonic revision count.")))
+```
+Option order follows CL-32; accessor vs. reader follows CL-34.
+### CL-214 — Retire pass-through constructors
+**Signal:** A constructor (typically `make-foo`) only forwards its keyword arguments to `make-instance`, adding no validation, normalization, or derived state.
+**Problem:** The wrapper duplicates what slot options express (CL-213): defaults belong in `:initform`, required inputs in `:initarg`. The wrapper hides the real initargs, blocks direct `make-instance` extensibility, and its defaults silently diverge from the class.
+**Exception:** Constructors that add invariants stay (CL-60); an exported constructor is committed API — flag it, but removal needs deprecation first (CL-128), so suggest the fix only for internal constructors or alongside a deprecation plan.
+**Example:**
+```lisp
+;; Before:
+(defun make-rect (&key (x 0) (y 0) (width 0) (height 0))
+  (make-instance 'rect :x x :y y :width width :height height))
+;; After: defaults move into the class; callers use make-instance directly
+(defclass rect ()
+  "Axis-aligned rectangle with integer origin and dimensions."
+  ((x :reader rect-x :initarg :x :initform 0 :type integer) ...))
+(make-instance 'rect :x 3 :width 10)
+```
+### CL-215 — Dispatch object protocols through defgeneric
+**Signal:** A `defun` switches on an object's class (`typep`, `case`/`ecase` on a `kind` slot, `eql` dispatch on a discriminator) to select behavior that is the object's own operation.
+**Problem:** Callers cannot extend the behavior by subclassing or specialization; the protocol is invisible to generic-function introspection, method combination, and the `defmethod`-based extension that CL-31's contracts assume.
+**Exception:** A genuinely closed, stable enumeration where the discriminator is data, not class identity, is legitimate — record the rationale in the class docstring (e.g. "KIND is a closed enum dispatched with EQL rather than subclasses because the kind set is fixed by the wire protocol and never user-extensible"). Single-implementation static helpers stay `defun`s (CL-129); a `defun` merely consuming accessors is not a dispatch protocol and is not a finding.
+**Example:**
+```lisp
+;; Before:
+(defun layout-node (node x y w h rects)
+  (if (typep node 'window) ... ...))
+;; After:
+(defgeneric layout-node (node x y w h rects)
+  (:documentation "Assign NODE the region (X Y W H), recording leaf rects in RECTS."))
+(defmethod layout-node ((node window) x y w h rects) ...)
+(defmethod layout-node ((node split) x y w h rects) ...)
+(defmethod layout-node ((node t) x y w h rects) ...) ; keep the old fallback reachable
+```
 ## Macros
 ### CL-37 — Reserve macros for syntactic needs
 **Signal:** A macro merely computes values with ordinary argument evaluation.
@@ -126,8 +173,8 @@
 **Exception:** Syntax, binding, declaration placement, or evaluation control warrants a macro.
 **Example:**
 ```lisp
-;; Before: (defmacro square (x) `(* ,x ,x))
-(defun square (x) (* x x)) ; After
+;; Before: (defmacro twice (x) `(* 2 ,x))
+(defun twice (x) (* 2 x)) ; After
 ```
 ### CL-38 — Mark executable bodies with &body
 **Signal:** A macro accepts trailing forms through `&rest` when they are code to execute.
@@ -186,12 +233,12 @@
 ```
 ### CL-44 — Do not make mutable objects constants
 **Signal:** `defconstant` binds a list, string, vector, or another mutable object.
-**Problem:** Redefining it to a non-`eql` value has undefined ANSI Common Lisp consequences.
+**Problem:** Mutating the object later changes a supposedly constant value, and redefining a `defconstant` to a non-`eql` value has undefined ANSI consequences.
 **Exception:** Numbers, characters, and symbols that are truly immutable are suitable constants.
 **Example:**
 ```lisp
 ;; Before: (defconstant +headers+ '("accept"))
-(defparameter *headers* '("accept")) ; After
+(defparameter *headers* (list "accept")) ; After — fresh list, not a quoted literal
 ```
 ### CL-45 — Make unused bindings explicit
 **Signal:** A binding is unused without an `ignore` or `ignorable` declaration.
@@ -201,6 +248,7 @@
 ```lisp
 ;; Before: (multiple-value-bind (value status) (read-x) value)
 (multiple-value-bind (value status) (read-x) (declare (ignore status)) value) ; After
+;; (for a secondary value of a multiple-value call, prefer CL-177: let / nth-value)
 ```
 ## Iteration
 ### CL-46 — Use mapping and reduction for simple collection work
@@ -218,8 +266,8 @@
 **Exception:** `dolist` and `dotimes` are preferable for a single simple traversal; put major `loop` clauses on aligned lines.
 **Example:**
 ```lisp
-;; Before: (dolist (x xs) (when (validp x) (collect-result x)))
-(loop for x in xs when (validp x) collect (result x)) ; After
+;; Before: (let ((out nil)) (dolist (x xs) (when (validp x) (push x out))) (nreverse out))
+(loop for x in xs when (validp x) collect x) ; After
 ```
 ### CL-48 — Do not assume tail-call optimization
 **Signal:** Unbounded list processing uses self recursion as its default iteration strategy.
@@ -233,8 +281,8 @@
 ## Reader macros
 ### CL-49 — Scope reader extensions
 **Signal:** Code installs a reader macro into the current or standard readtable globally.
-**Problem:** Reader behavior leaks into unrelated code and makes source interpretation context-sensitive.
-**Exception:** A project-wide syntax may do so only with explicit project consensus.
+**Problem:** Reader behavior leaks into unrelated code and makes source interpretation context-sensitive; mutating the standard readtable has undefined consequences; even a private copy should be installed via `named-readtables`, not ad-hoc mutation.
+**Exception:** Project-wide syntax belongs in a private named readtable selected per file/system — never in the standard readtable, even with project consensus.
 **Example:**
 ```lisp
 ;; Before: (set-macro-character #\@ #'read-at)
@@ -307,9 +355,12 @@
 ```
 ### CL-60 — Wrap construction that has invariants
 **Signal:** Clients repeatedly call `make-instance` with essential initargs. **Problem:** Required setup is easy to omit. **Exception:** Open-ended extensible construction can remain direct.
+**Scope note:** The wrapper must add value beyond forwarding — validation, normalization, or derived state. A constructor that only forwards keyword arguments is redundant: see CL-214.
 **Example:**
 ```lisp
-(defun make-queue (&key capacity) (make-instance 'queue :capacity capacity))
+(defun make-queue (&key capacity)
+  (check-type capacity (integer 1))
+  (make-instance 'queue :capacity capacity)) ; enforces the invariant, so the wrapper earns its keep
 ```
 ### CL-61 — Make print-object nonintrusive
 **Signal:** `print-object` invokes costly work, unrelated I/O, conditions, recursive computation, or possibly unbound accessors. **Problem:** Diagnostics can recurse, fail, or mutate state. **Exception:** Writing the object's representation to the supplied stream is the method's intended operation and is not prohibited.
@@ -359,7 +410,7 @@
 **Signal:** `ignore` marks a variable that some path may read. **Problem:** The declaration itself invites warnings. **Exception:** An intentionally unused binding should use `ignore`.
 **Example:**
 ```lisp
-(let ((trace *trace*)) (declare (ignorable trace)) (when trace (log trace)))
+(let ((trace *trace*)) (declare (ignorable trace)) (when trace (log-access trace)))
 ```
 ### CL-68 — Match the declaration to its purpose
 **Signal:** `the` validates public input. **Problem:** Low safety may eliminate the check. **Exception:** Proven local facts can use `the`; global function contracts use `ftype`.
@@ -459,7 +510,7 @@
 ;; handle owns name-pointer; free it in handle's destructor
 ```
 ### CL-83 — Prevent exits across C callbacks
-**Signal:** A callback can signal or throw through foreign frames. **Problem:** C cannot safely unwind Lisp control transfer. **Exception:** A callback may catch and marshal its failure.
+**Signal:** A callback can signal or throw through foreign frames. **Problem:** C cannot safely unwind Lisp control transfer. **Exception:** A callback may catch and marshal its failure — note `handler-case` catches signals only; also `catch` any `throw` targeting an outer `catch`, since neither can cross a foreign frame.
 **Example:**
 ```lisp
 (cffi:defcallback on-event :void ((code :int)) (handler-case (process code) (error (e) (record e))))
@@ -582,3 +633,200 @@
 (defmethod closer-mop:validate-superclass ((c audited-class) (s standard-class)) t)
 ```
 
+### CL-177 — Consume only the values actually used
+**Signal:** `multiple-value-bind` binds one value (or binds values only to declare them ignored), in a context that consumes a single value; or a call's results are consumed not at all.
+**Problem:** The binding form advertises a result contract the caller does not use and adds noise over the consumed values.
+**Exception:** Keep `multiple-value-bind` when two or more values are consumed; keep named bindings when the names aid readability of a consumed value.
+**Example:**
+```lisp
+;; Avoid: (multiple-value-bind (resp) (call) ...)      ; one value
+;; Avoid: (multiple-value-bind (a b) (call) (declare (ignore b)) ...)
+;; Good:  (let ((resp (call))) ...)
+;; Good:  (nth-value 1 (call))                           ; one non-primary value
+;; Good:  (call)                                        ; side effect only
+```
+
+### CL-178 — Destructure or name fixed-schema records instead of ordinal access
+**Signal:** Code uses `first`/`second`/`nth` on a list or vector whose positions carry distinct meanings, or `let`-binds packed fields by position.
+**Problem:** Field meaning and arity are implicit; the same accessor means different things in different records.
+**Exception:** Short local destructuring at the point of use; genuinely sequential data. Note `destructuring-bind` is list-only (vectors need `aref`/`elt`), and destructuring changes tolerance for extra or missing fields — state the intended arity.
+**Example:**
+```lisp
+;; Avoid: (let ((result (first packed)) (history (second packed))) ...)
+;; Good:  (destructuring-bind (result history) packed ...)
+;; Good:  a defstruct with named accessors for a mutable shared record
+```
+
+### CL-179 — Plain quote for wholly literal data
+**Signal:** A backquoted list contains no comma or unquote.
+**Problem:** The backquote promises structure the data does not have and misleads readers into expecting interpolation.
+**Exception:** Macros building quoted code may use backquote uniformly.
+**Example:**
+```lisp
+;; Avoid: `(a b c)
+;; Good:  '(a b c)
+```
+
+### CL-180 — `constantly` for constant callbacks
+**Signal:** A lambda ignores its arguments only to return a fixed value, e.g. `(lambda (s) (declare (ignore s)) nil)` or `(lambda (&rest args) (declare (ignore args)) "ok")`.
+**Problem:** Repeated callback bodies obscure the intent that the callback is a constant.
+**Exception:** When callback arity itself is the contract, use a named unary discard helper instead — `constantly` accepts any number of arguments.
+**Example:**
+```lisp
+;; Avoid: (lambda (chunk) (declare (ignore chunk)) nil)
+;; Good:  (constantly nil)
+```
+
+### CL-181 — `let` for a single independent binding
+**Signal:** A `let*` has exactly one binding with no dependency on earlier bindings.
+**Problem:** `let*` promises sequential dependency; readers go looking for a dependency that is not there.
+**Exception:** None — do not rewrite genuinely dependency-bearing `let*` forms.
+**Example:**
+```lisp
+;; Avoid: (let* ((raw (normalize-args args))) ...)
+;; Good:  (let ((raw (normalize-args args))) ...)
+```
+
+### CL-182 — Encapsulate repeated unit conversions
+**Signal:** The same conversion from domain units to absolute internal values (e.g. seconds→`internal-time-units-per-second` deadlines) is repeated at several call sites.
+**Problem:** Clock choice and rounding policy scatter across the code, inviting inconsistent deadlines.
+**Exception:** A single use needs no helper.
+**Example:**
+```lisp
+;; Avoid: (+ (get-internal-real-time) (round (* 0.05 internal-time-units-per-second))) repeated
+;; Good:  (deadline-after-seconds 0.05)
+```
+
+### CL-183 — Factor identical sibling method bodies
+**Signal:** Two or more primary methods of sibling classes have identical bodies.
+**Problem:** The duplication hides whether the sameness is intentional and doubles maintenance.
+**Exception:** Leave in place when the duplication is deliberate for dispatch clarity and is commented as such.
+**Example:**
+```lisp
+;; Avoid: identical (defmethod publish ((s a)) ...) and (defmethod publish ((s b)) ...)
+;; Good:  one shared helper called by both, or a shared superclass method
+```
+
+### CL-185 — Never flatten borrowed list spines with `mapcan`
+**Signal:** `mapcan`'s mapper returns a `cdr`/tail of a list owned by the caller or by input data.
+**Problem:** `mapcan` may destructively `nconc` the returned lists; flattening borrowed spines can mutate caller-owned or input structures.
+**Exception:** The mapper's results are freshly consed or the destruction is intended.
+**Example:**
+```lisp
+;; Avoid: (mapcan (lambda (m) (cdr (assoc :calls m))) messages) ; borrowed tails
+;; Good:  (mapcan (lambda (m) (copy-list (cdr (assoc :calls m)))) messages)
+;; Good:  (mapappend ...) / plain append where the contract permits
+```
+
+### CL-186 — Reuse a located cons cell when testing and updating the same place
+**Signal:** Code looks up an alist entry (or list tail) to test existence, then repeats the lookup to mutate that same place.
+**Problem:** Repeated traversal obscures that both operations target the same cell and can diverge if the list changes between evaluations.
+**Exception:** The list is deliberately mutated between the test and the update.
+**Example:**
+```lisp
+;; Avoid: (when (assoc :content copy) (setf (cdr (assoc :content copy)) content))
+;; Good:  (let ((entry (assoc :content copy)))
+;;         (when entry (setf (cdr entry) content)))
+```
+
+### CL-187 — No single-cell out-parameters for already-returned values
+**Signal:** A helper allocates a one-element list only so it can write `(car cell)` and also return that payload as a later value.
+**Problem:** The mutable cell adds an aliasing protocol and caller allocations without representing shared state.
+**Exception:** The cell is genuinely shared mutable state between callers.
+**Example:**
+```lisp
+;; Avoid: (let ((cell (list nil))) (values ... (progn (setf (car cell) v) ...)))
+;; Good:  return the payload directly as a value and bind it where used
+```
+
+### CL-188 — Remove cond arms subsumed by the `t` fallback
+**Signal:** A terminal `cond` arm returns exactly the same value as the unconditional `(t ...)` arm.
+**Problem:** The extra arm makes readers expect distinct treatment that has no observable effect.
+**Exception:** Keep predicate-bearing arms whose evaluation has effects or whose enumeration is deliberately documented.
+**Example:**
+```lisp
+;; Avoid: (cond (... ...) ((consp type) t) (t t))
+;; Good:  (cond (... ...) (t t))
+```
+
+### CL-189 — Prefer `incf`/`decf` with a delta over `setf` of self-plus-delta
+**Signal:** `(setf i (+ i 6))` on a plain variable.
+**Problem:** Readers must verify the destination matches the operand; the increment form states the mutation directly.
+**Exception:** The destination is a generalized place other than a simple variable.
+**Example:**
+```lisp
+;; Avoid: (setf i (+ i 6))
+;; Good:  (incf i 6)
+```
+
+### CL-190 — Publish snapshots as one value under one lock
+**Signal:** A writer stores two related fields into a shared cons (`(setf (car r) m (cdr r) s)`) while a reader polls one field before joining.
+**Problem:** The reader cannot tell whether both fields form a consistent snapshot; separate writes are not atomic.
+**Exception:** Each field is genuinely independent.
+**Example:**
+```lisp
+;; Avoid: separate (car r)/(cdr r) writes, polled separately
+;; Good:  publish (list m s) once into a box; readers take the whole box under its lock
+```
+
+### CL-197 — Refer to known exported symbols directly
+**Signal:** A constant package/name string is passed to `find-symbol` (or a wrapper) for an unconditional call or class reference to an exported symbol.
+**Problem:** The indirection loses compile-time package checks, cross-references, and typo detection, and hides the dependency from readers and tooling.
+**Exception:** Optional dependencies and tests whose purpose is export discovery.
+**Example:**
+```lisp
+;; Avoid: (funcall (find-symbol "LAST-REASONING" "MYAPP.API") c)
+;; Good:  (myapp.api:last-reasoning c)
+```
+
+### CL-198 — Use `coerce` for sequence-to-vector conversion
+**Signal:** `(make-array (length x) :initial-contents x)` used solely to turn a sequence into a vector.
+**Problem:** It duplicates sizing and source arguments and obscures that the operation is a conversion.
+**Exception:** Keep `make-array` when a fresh vector is required or elements are transformed.
+**Example:**
+```lisp
+;; Avoid: (make-array (length blocks) :initial-contents blocks)
+;; Good:  (coerce blocks 'simple-vector)
+```
+
+### CL-200 — Never poll a worker-owned lexical variable cross-thread without synchronization
+**Signal:** A variable bound in a worker thread is read/polled from another thread with no lock, box, or join establishing happens-before.
+**Problem:** There is no visibility guarantee; the polling thread may never observe the write or may see a stale value.
+**Exception:** The read happens after a thread join or under a shared lock.
+**Example:**
+```lisp
+;; Avoid: worker sets res; main polls (cdr res) with only a private wait-until lock
+;; Good:  publish res through a lock-protected box; or join the thread before reading
+```
+
+### CL-203 — Never infer control state from presentation text
+**Signal:** Logic branches on display strings, e.g. `(search "approve?" (app-status m))` or comparing a status string to a hint constant.
+**Problem:** Changing user-facing copy silently alters control flow.
+**Exception:** None for control decisions; text checks belong in tests of the rendered output.
+**Example:**
+```lisp
+;; Avoid: (when (search "approve?" (app-status m)) ...)
+;; Good:  (when (eq (app-decision-state m) 'awaiting-approval) ...)
+```
+
+### CL-204 — Traverse hash-table keys and values together
+**Signal:** One `loop` iterates the keys of a hash table while a separate clause iterates its values, or `maphash` is split into two passes over the same table.
+**Problem:** The key↔value relationship is implicit in the alignment of two traversals.
+**Exception:** Only one side is needed.
+**Example:**
+```lisp
+;; Avoid: (loop for k being the hash-keys of table
+;;              for v being the hash-values of table ...)
+;; Good:  (loop for k being the hash-keys of table using (hash-value v) ...)
+;; Good:  (maphash (lambda (k v) ...) table)
+```
+
+### CL-205 — Use the sequence operator's `:key` instead of pre-mapping
+**Signal:** `count`/`member` etc. run over `(mapcar #'field records)` or with a `:test` lambda that extracts the field first.
+**Problem:** The intermediate mapped list is built and discarded, and field-vs-comparison roles blur.
+**Exception:** Keep the pre-map when the *mapped values* (not the original elements) are the desired result — e.g. `(remove 1 (mapcar #'car pairs))` yields `(2)` while `(remove 1 pairs :key #'car)` yields `((2 b))` — or when the mapper has side effects. Preserve `member`'s returned-tail semantics when the caller consumes the tail.
+**Example:**
+```lisp
+;; Avoid: (count "system" (mapcar #'role received) :test #'string=)
+;; Good:  (count "system" received :key #'role :test #'string=)
+```
