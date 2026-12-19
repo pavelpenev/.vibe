@@ -1,6 +1,6 @@
 ---
 name: review
-description: "Review designs, plans, code, and docs with the 5-model parallel review panel: spawn reviewer-glm, reviewer-ds, reviewer-m5f, reviewer-nano, and reviewer-glmf concurrently per round, collect one review-v1.1 receipt per judge, apply the manual corroboration gate, and iterate bounded fix/re-review cycles with merged re-review receipts (template T-F) and terminal accept-with-residuals rounds. Verification rounds use verify-executor with verify-receipt-v1."
+description: "Review designs, plans, code, and docs with the 3-model parallel review panel: spawn reviewer-ds, reviewer-m5f, and reviewer-nano concurrently per round, collect one review-v1.1 receipt per judge, apply the manual corroboration gate, and iterate bounded fix/re-review cycles with merged re-review receipts (template T-F) and terminal accept-with-residuals rounds. Verification rounds use verify-executor with verify-receipt-v1."
 user-invocable: true
 allowed-tools:
   - read_file
@@ -11,12 +11,12 @@ allowed-tools:
   - skill
 ---
 
-# Review — 5-model parallel review panel (CP14)
+# Review — 3-model parallel review panel (CP15)
 
 Review is an orchestrator procedure that expands the review steps of the system
 prompt (design review, plan review, per-chunk verification, final review). It
 replaces the old 2-agent tandem (domain reviewer + empirical-reviewer) with a
-**5-model parallel panel**: five independent judge profiles review the same
+**3-model parallel panel**: three independent judge profiles review the same
 artifact concurrently, each emitting one fenced `review-v1.1` JSON receipt, and
 the orchestrator — not any aggregator code — applies a manual corroboration
 gate to decide the round verdict. Reviewers are strictly read-only with no
@@ -26,22 +26,19 @@ emission and owns dispatch, gate, synthesis, and the fix/re-review loop.
 
 ## Panel profiles
 
-The panel is five agent profiles identical except in judge name and
+The panel is three agent profiles identical except in judge name and
 `active_model` only (no per-judge write allowlist exists anymore), plus
 one verifier profile:
 
 | Profile | Model | Role |
 |---|---|---|
-| `reviewer-glm` | `zai-glm-5-3` | panelist (judge glm) |
 | `reviewer-ds` | `deepseek-v4-1-flash-1017` | panelist (judge ds) |
 | `reviewer-m5f` | `mistral-5-0-flash` | panelist (judge m5f) |
 | `reviewer-nano` | `mistral-5-0-nano` | panelist (judge nano) |
-| `reviewer-glmf` | `zai-glm-5-3-flash` | panelist (judge glmf) |
 | `verify-executor` | `mistral-5-0-nano` | verification rounds only |
 
-Profiles live in `~/.vibe/agents/reviewer-glm.toml`,
-`~/.vibe/agents/reviewer-ds.toml`, `~/.vibe/agents/reviewer-m5f.toml`,
-`~/.vibe/agents/reviewer-nano.toml`, `~/.vibe/agents/reviewer-glmf.toml`, and
+Profiles live in `~/.vibe/agents/reviewer-ds.toml`,
+`~/.vibe/agents/reviewer-m5f.toml`, `~/.vibe/agents/reviewer-nano.toml`, and
 `~/.vibe/agents/verify-executor.toml`. Each panelist embeds REVIEW-CORE v1.4
 verbatim (`skills/review/assets/review-core-v1.4.md`) and is strictly
 read-only with no write capability (a hard ceiling deny that holds under
@@ -49,7 +46,7 @@ auto-approve), and non-interactive.
 
 **Harness rules.**
 
-- The panel size is **5** — dispatch all five panelists in one parallel
+- The panel size is **3** — dispatch all three panelists in one parallel
   block. The harness enforces its own live-child limit: when exceeded it
   silently closes the longest-finished idle child. If a panel slot is evicted
   this way, **respawn** it fresh per REVIEW-CORE v1.4 rule 20; if a spawn is
@@ -59,16 +56,14 @@ auto-approve), and non-interactive.
 
 ## 1. Panel dispatch
 
-Every review round dispatches all five panelists in parallel — 5 spawns,
+Every review round dispatches all three panelists in parallel — 3 spawns,
 one per profile, in a single parallel block:
 
 ```text
 // Harness signature: agents.spawn({ name, config_name, message }) — name must be unique per spawn
-agents.spawn({ name: "<slug>-n<NNN>[-fix]-reviewer-glm", config_name: "reviewer-glm", message: "..." })
 agents.spawn({ name: "<slug>-n<NNN>[-fix]-reviewer-ds", config_name: "reviewer-ds", message: "..." })
 agents.spawn({ name: "<slug>-n<NNN>[-fix]-reviewer-m5f", config_name: "reviewer-m5f", message: "..." })
 agents.spawn({ name: "<slug>-n<NNN>[-fix]-reviewer-nano", config_name: "reviewer-nano", message: "..." })
-agents.spawn({ name: "<slug>-n<NNN>[-fix]-reviewer-glmf", config_name: "reviewer-glmf", message: "..." })
 ```
 
 Spawn names embed the slug — `<slug>-n<NNN>[-fix]-reviewer-<judge>` (verify-executor: `<slug>-n<NNN>-verify`) — with the slug sanitized to one path segment (characters outside `[A-Za-z0-9._-]` are replaced with `-`), fixing session-global name collisions at project pivot.
@@ -122,7 +117,7 @@ input: HEAD equals the prior round's HEAD and the working tree is clean for the
 target paths; no new-defect sweep"):
 
 ```text
-agents.spawn({ name: "<slug>-n<NNN>[-fix]-reviewer-glm", config_name: "reviewer-glm", message: "Review round <N>, artifact_type: <design|plan|code|prose|claim>. REVIEW-CORE v1.4 and defect-classes-v1 apply. Load the overlay skill `overlay-<type>` via the skill tool. Target: <files/diff/range>. Intent: <goal>. HEAD: <sha>. STEP 1 — blind sweep FIRST: review the current artifact at HEAD as a first-round review, before using anything in STEP 2; quote every section anchor verbatim from the artifact's own heading text — copy the heading line including its numbering, punctuation, and casing; do not rephrase or reformat it. Apply anchor-rules block AR-1 (reproduced verbatim in this dispatch immediately after this sentence). STEP 2 — resolution check (fix-round re-reviews only): your OWN prior finding ids from prior round dir <abs-prior-round-dir>, as a bare list: <id>, <id>; the fix chunk's claimed status per id: <id>: claimed-resolved | not-claimed. Read your OWN prior receipt from that dir and verify each claim against the current tree at HEAD <sha>. For each prior id you judge UNRESOLVED, re-file it as a finding in the findings array (fresh class and anchor at current HEAD, blocking flag per your judgment). For each prior id you judge RESOLVED, do not re-file it; list it in the receipt notes field on one line exactly as: resolved: <id>[, <id>...]. An id both re-filed and listed as resolved is a contradiction — treat it as unresolved. Include NO path, line, class, rationale, or quotes from the prior round beyond the bare ids and claimed status above; include NO other judge's ids. Never read any other round's receipts; never read other judges' receipts; never re-file a prior finding verbatim. Emit exactly one fenced review-v1.1 JSON receipt in-band — the orchestrator persists it byte-identical to <abs-pre-created-round-dir>/reviewer-<judge>.json." })
+agents.spawn({ name: "<slug>-n<NNN>[-fix]-reviewer-ds", config_name: "reviewer-ds", message: "Review round <N>, artifact_type: <design|plan|code|prose|claim>. REVIEW-CORE v1.4 and defect-classes-v1 apply. Load the overlay skill `overlay-<type>` via the skill tool. Target: <files/diff/range>. Intent: <goal>. HEAD: <sha>. STEP 1 — blind sweep FIRST: review the current artifact at HEAD as a first-round review, before using anything in STEP 2; quote every section anchor verbatim from the artifact's own heading text — copy the heading line including its numbering, punctuation, and casing; do not rephrase or reformat it. Apply anchor-rules block AR-1 (reproduced verbatim in this dispatch immediately after this sentence). STEP 2 — resolution check (fix-round re-reviews only): your OWN prior finding ids from prior round dir <abs-prior-round-dir>, as a bare list: <id>, <id>; the fix chunk's claimed status per id: <id>: claimed-resolved | not-claimed. Read your OWN prior receipt from that dir and verify each claim against the current tree at HEAD <sha>. For each prior id you judge UNRESOLVED, re-file it as a finding in the findings array (fresh class and anchor at current HEAD, blocking flag per your judgment). For each prior id you judge RESOLVED, do not re-file it; list it in the receipt notes field on one line exactly as: resolved: <id>[, <id>...]. An id both re-filed and listed as resolved is a contradiction — treat it as unresolved. Include NO path, line, class, rationale, or quotes from the prior round beyond the bare ids and claimed status above; include NO other judge's ids. Never read any other round's receipts; never read other judges' receipts; never re-file a prior finding verbatim. Emit exactly one fenced review-v1.1 JSON receipt in-band — the orchestrator persists it byte-identical to <abs-pre-created-round-dir>/reviewer-<judge>.json." })
 ```
 
 ```text
@@ -180,7 +175,7 @@ Anchor rules by artifact type — labeled sub-rules (apply exactly):
 (f) Finding-id norm: each finding's own id is F<N> — a per-receipt sequence (F1, F2, ...) with no judge token, colon, or round-dir qualifier. A cross-reference id — an id containing a judge token (glm/ds/m5f/nano/glmf) delimited by non-alphanumerics other than the emitting receipt's own judge token, OR this target's current or any prior round-dir identifier, OR the target slug (case-insensitive vs the round dirs on disk) — is exempt from the format check, is written round-dir-qualified as <round-dir>/<judge>:<id> (e.g. n003-fix/ds:F4), and never corroborates (rule 3). An id prefixed with the emitting receipt's own judge token (e.g. ds:F1 in a reviewer-ds receipt) is a format violation (RELAY-NOTE emission defect; never automatic exclusion) and is stripped of that prefix only for the rule-3 cross-reference test.
 ```
 
-(repeat the template with `reviewer-ds` / `reviewer-m5f` / `reviewer-nano` / `reviewer-glmf` and their
+(repeat the template with `reviewer-ds` / `reviewer-m5f` / `reviewer-nano` and their
 receipt filenames)
 
 The round dir named in the dispatch is pre-created by the orchestrator
@@ -225,7 +220,7 @@ Finding-id norm: each finding's own id is F<N> — a per-receipt sequence (F1, F
    final message; the **orchestrator** extracts that fenced JSON and persists
    it byte-identical to the dispatched receipt path:
    `<vibe-root>/workspaces/<project>/review-receipts/<target-slug>/n<NNN>/reviewer-<judge>.json`
-   (absolute path, e.g. `<vibe-root>/workspaces/vibe/review-receipts/<target-slug>/n<NNN>/{reviewer-glm,reviewer-ds,reviewer-m5f,reviewer-nano,reviewer-glmf}.json`).
+   (absolute path, e.g. `<vibe-root>/workspaces/vibe/review-receipts/<target-slug>/n<NNN>/{reviewer-ds,reviewer-m5f,reviewer-nano}.json`).
    The destination covers both `n<NNN>/` and `n<NNN>-fix/` — `-fix` dirs hold
    the re-review receipts of the fix round they belong to; the receipt path is
    `reviewer-<judge>.json` in `n<NNN>/` or `n<NNN>-fix/` only. Fix-round
@@ -270,8 +265,8 @@ files:** pre-CP14 `reviewer-<judge>-res.json` advisory receipts are inert —
 collection is by exact filename and round-dir phase key, so they are never
 collected.
 
-1. **Validity (ordered tests).** Collect the 5 receipts from
-   `workspaces/<project>/review-receipts/<target-slug>/n<NNN>/{reviewer-glm,reviewer-ds,reviewer-m5f,reviewer-nano,reviewer-glmf}.json`
+1. **Validity (ordered tests).** Collect the 3 receipts from
+   `workspaces/<project>/review-receipts/<target-slug>/n<NNN>/{reviewer-ds,reviewer-m5f,reviewer-nano}.json`
    only. Index all `kind: "DEFECT"` findings across all collected
    receipts (valid and excluded alike) by `(normalized path, defect_class)`,
    where the **normalized path** strips the repo-root prefix and any leading
@@ -292,7 +287,7 @@ collected.
    and wins over the other two.
    - **Stale** (`NNN < SESSION`): exclude immediately, **no respawn** — a
      respawn into the same dir cannot change the dir's `NNN`. If this drops
-     `n_valid` below 3, rule 2 HOLDs the round.
+     `n_valid` below 2, rule 2 HOLDs the round.
    - **Missing, malformed, or verdict-inconsistent** (fresh dir): a
      respawn is dispatched only when the receipt could change the round
      outcome — `n_valid` without it would fall below quorum (rule 2), or
@@ -308,8 +303,8 @@ collected.
    discard (REVIEW-CORE v1.4 rule 1), and any `blocking: true` finding
    surfaces as an **uncorroborated blocker** — one captain surface line
    only; only rule 2's quorum HOLDs the round.
-2. **Quorum.** `n_valid < 3` => **HOLD** for the captain.
-   A quorum HOLD surfaces exactly one captain line: `HOLD — quorum: n_valid=<k>/5 valid sweep receipts (< 3 required); round not gated, no verdict improvised. Rule-1 respawn leg exhausted or inapplicable; options: re-dispatch a fresh round, captain direction, or abandon.` A 2-valid round is never improvised into an ACCEPT/NEEDS_WORK gate.
+2. **Quorum.** `n_valid < 2` => **HOLD** for the captain.
+   A quorum HOLD surfaces exactly one captain line: `HOLD — quorum: n_valid=<k>/3 valid sweep receipts (< 2 required); round not gated, no verdict improvised. Rule-1 respawn leg exhausted or inapplicable; options: re-dispatch a fresh round, captain direction, or abandon.` A 1-valid round is never improvised into an ACCEPT/NEEDS_WORK gate.
    **Unchanged-input bypass:** if HEAD equals the prior round's HEAD AND
    `git status --porcelain` is empty for the target paths, the round is a
    **resolution-only round** — rules 1-4 do not run and no REVIEW-GATE line
@@ -393,7 +388,7 @@ collected.
 - **E3** — corroborated blocker in a fix-round re-review ⇒ escalate immediately.
 - **E4** — corroborated blocker in a terminal round ⇒ escalate, no auto-arm, captain directs continuation.
 
-**Anchor tolerance and canonicalization (step 3).** Receipt bytes are persisted byte-identical (§2); canonicalization affects only comparison and telemetry, never stored receipts. Check anchor tolerance per artifact type: for `code`, two anchors match when `|line_a - line_b| <= 5`; for markdown artifacts (`design`, `plan`, `prose`), when the `section` paths are equal after the CP11 anchor canonicalization below — except **headingless `prose` artifacts**, which may anchor by `{line}` and then match with the same tolerance as `code` (`|line_a - line_b| <= 5`); anchors in different modes (`section` vs `line`) never match; for `claim`, when both are `GLOBAL`, or when both are anchored as `path:line`, in which case they match on identical `path` with `|line_a - line_b| <= 5`. Line anchors, `path:line` claim anchors, and `GLOBAL` are NOT canonicalized. **Granularity adjudication (CP13):** when two findings' anchors differ in granularity (a section vs a subsection or step within it) and the divergence touches a `blocking: true` finding, the orchestrator adjudicates by direct read under the rule-3 conflict-adjudication duty, comparing scope containment, not string equality; granularity divergences with no blocking member are summarized by the divergence-aggregate line, not adjudicated per pair.
+**Anchor tolerance and canonicalization (step 3).** Receipt bytes are persisted byte-identical (§2); canonicalization affects only comparison, never stored receipts. Check anchor tolerance per artifact type: for `code`, two anchors match when `|line_a - line_b| <= 5`; for markdown artifacts (`design`, `plan`, `prose`), when the `section` paths are equal after the CP11 anchor canonicalization below — except **headingless `prose` artifacts**, which may anchor by `{line}` and then match with the same tolerance as `code` (`|line_a - line_b| <= 5`); anchors in different modes (`section` vs `line`) never match; for `claim`, when both are `GLOBAL`, or when both are anchored as `path:line`, in which case they match on identical `path` with `|line_a - line_b| <= 5`. Line anchors, `path:line` claim anchors, and `GLOBAL` are NOT canonicalized. **Granularity adjudication (CP13):** when two findings' anchors differ in granularity (a section vs a subsection or step within it) and the divergence touches a `blocking: true` finding, the orchestrator adjudicates by direct read under the rule-3 conflict-adjudication duty, comparing scope containment, not string equality; granularity divergences with no blocking member are summarized by the divergence-aggregate line, not adjudicated per pair.
 
 **Anchor canonicalization pipeline (CP11).** Applies to markdown `section` anchors only (`design`, `plan`, `prose`); `defect_class` labels and `blocking` flags are **never** canonicalized.
 
@@ -450,7 +445,7 @@ each title-anchored finding surfaces as one captain line that REPLACES
 
 **Holds.** Holds take precedence over ACCEPT: a round whose only substantive
 findings are `UNVERIFIABLE` (no corroborated blocker) and any round with
-quorum < 3 both **HOLD** for the captain — never ACCEPT.
+quorum < 2 both **HOLD** for the captain — never ACCEPT.
 
 **Secrets (all receipts).** Any `secrets-security` finding in ANY receipt in ANY round dir of this target — valid or excluded, fresh or stale, collected or not, in sweep, re-review, or resolution-only rounds — is ESCALATE-class: relay it verbatim to the captain before anything else in that round, never dropped or downgraded, regardless of corroboration (REVIEW-CORE v1.4 must-not-fail rule 1).
 
@@ -470,7 +465,7 @@ quorum < 3 both **HOLD** for the captain — never ACCEPT.
 - **Exit 2 (tool executed but errored)** ⇒ record via the decision line (uncomputable fields `-`), retry once; persistent exit 2 is genuine undecidability (§8 step 3). **Interpreter unavailable (the invocation fails to execute at all)** ⇒ record the exit=unavailable decision line (one per session), continue dispatches without the check for the rest of the session, and surface one inform-only captain line per session.
 - **Fix rounds** ⇒ the armed `n<NNN>-fix/` dir already exists from arm time, so an exit-1 run there means no re-review spawn and no REVIEW-DISPATCH line until every artifact is exit-0 or adjudicated-clean; flags persistent across fix briefs are churn input per §8 step 6 — no new escalation path.
 - **Scope guard** ⇒ a clean run is a necessary precondition for dispatch, never evidence of review-readiness: the checker verifies citation mechanics only — file existence, line bounds, range extents, heading anchors, quote fidelity — and is blind to whether a citation supports the claim built on it and to all semantic defects; flags are mechanical inputs to orchestrator adjudication, not verdicts.
-- **Output bans** ⇒ checker output never enters review-gate.log (closed grammar), panel-trial telemetry, or any panel dispatch — the panel never sees it and remains free to file citation findings.
+- **Output bans** ⇒ checker output never enters review-gate.log (closed grammar) or any panel dispatch — the panel never sees it and remains free to file citation findings.
    (a) allocate the
    next NNN per the State paragraph in section 3; (b) `mkdir -p` the round
    dir — `n<NNN>/` for a review round, `n<NNN>-fix/` for a fix round (the
@@ -485,10 +480,10 @@ quorum < 3 both **HOLD** for the captain — never ACCEPT.
    gate rule): emit a REVIEW-HOLD line (Synthesis), abort that NNN
    allocation, and arm a fresh NNN after mkdir + verify of the new dir
    (re-run steps b–c). Pre-dispatch missing-dir HOLDs are excluded from
-   the REVIEW-GATE count identity. Then spawn reviewer-glm + reviewer-ds + reviewer-m5f +
-   reviewer-nano + reviewer-glmf in parallel (section 1) — the REVIEW-DISPATCH line is
+   the REVIEW-GATE count identity. Then spawn reviewer-ds + reviewer-m5f +
+   reviewer-nano in parallel (section 1) — the REVIEW-DISPATCH line is
    already appended.
-2. **Collect** — gather the 5 receipts from the round dir per the section-3
+2. **Collect** — gather the 3 receipts from the round dir per the section-3
    round-dir definition (`n<NNN>/` OR `n<NNN>-fix/`):
    `workspaces/<project>/review-receipts/<target-slug>/n<NNN>/` (section 2).
    **Persist each receipt byte-identical to its round-dir path
@@ -553,6 +548,8 @@ Reverting **CP12** removes the pre-dispatch citation check: the tracked tool `sk
 Reverting **CP13** reverts every site the CP touches, via the per-chunk revert sequence F → E → D2 → D1 → C → B → A (seven reverts, one per landed chunk commit on `cp13`; reverting the chunk F commit alone is never a CP13 rollback — it inverse-applies only the `prompts/orchestrator.md` paragraph and leaves the other six chunk commits live): the skill header CP number, the §1 AR-1 block and template pointer sentences, the §2 fenced pin block and id-format norm, the §3 State enumeration amendment, the rule-1 and rule-3 amendments, the convergence pass paragraph, the anchor-tolerance granularity guidance, the title-anchor backstop carve-out removal, the §4 step 2 collect-time read-back/validation ordering and receipt-validation grammar, the §4 step 3 convergence-pass invocation, the §8 step 1 `cp=` dispatch-record field, the Synthesis telemetry read-back and convergence-view reference, and the Constraints RELAY-NOTE extension are removed; the review-core rename and the check_citations v1.3 change revert via git (tracked files); overlay-plan reverts to v1 with the §2 pin row and the title-anchor backstop carve-out restored. Precondition (non-destructive): reverts run only from a clean index with unrelated worktree changes stashed and restored afterwards (or as path-scoped reverts limited to the CP13 paths); a conflict aborts the sequence, keeping the last good recovery point. Manual teardown (NOT accomplished by `git revert` — `workspaces/` is gitignored): convergence lines and receipt-validation lines in `workspaces/vibe/notes.md` remain as historical records (CP11/CP12 precedent — history is never recomputed); validator-extended RELAY-NOTE.md content remains historical; no log-grammar, schema, or round-dir teardown (none changed); `workspaces/vibe/panel-trial.jsonl` untouched. **Annotation duty:** at revert time write `revert CP13 sha=<sha>` to notes.md (the final revert commit sha of the completed sequence, written only after the full sequence verifies); post-revert overlay-pin comparisons skip round dirs whose dispatch-record HEAD predates the recorded revert sha; CP13-era receipts recording overlay.version values against reverted pin rows are recorded historical state, never re-written; re-applying CP13 requires an explicit `grandfather CP13 sha=<sha>` notes.md line to re-include specific dirs. Mechanical rollback = the per-chunk revert sequence above.
 
 Reverting **CP14** reverts every site the CP touches: the skill header CP number and description, the §1 slug-embedded spawn names and template T-F (restoring the T-A/T-B two-phase dispatch and the Phase A/Phase B ordering bans), the §2 receipt-path sentences, the §3 State record-kind enumeration, the rules 1-4 consolidation (restoring rules 1-5, the convergence pass paragraph, the `-res` advisory receipt class, and the per-run receipt-validation lines), the §4 citation-check recording demotion and the RELAY-NOTE validation section, the §5 verify-executor mandate, the §7/§8 resolution-only vocabulary, the §8 step 7 terminal-round machinery, and the Synthesis grammar-v2 `ws=` fields, phase enum, and telemetry edits. **Sweep exemption (annotated):** this paragraph's sites list is exempt from the stale-token sweep — historical tokens (`rules 1-5`, `T-A`, `T-B`, `Phase A`, `Phase B`, `-res`, `convergence pass`, `receipt-validation`) stay verbatim here per the never-recompute precedent. Historical records remain as-emitted (never recomputed): grammar-v1 log lines without `ws=`, convergence lines, receipt-validation lines, citation-check decision lines, and pre-CP14 `-res` receipt files under `workspaces/` (gitignored) are inert historical state. **Annotation duty:** at revert time write `revert CP14 sha=<sha>` to notes.md (the final revert commit sha, written only after the full revert verifies); re-applying CP14 requires an explicit `grandfather CP14 sha=<sha>` notes.md line to re-include specific dirs. Mechanical rollback = `git revert` of the CP14 commit sha(s).
+
+Reverting **CP15** reverts every site the CP touches: the skill header CP number and description (back to the CP14 5-model wording), the panel-size and quorum sites (CP15 took the panel 5→3 and the quorum 3-of-5→2-of-3; reverting restores the **5** panel size, the `n_valid < 3` / `n_valid` below 3 tests, the `n_valid=<k>/5 valid sweep receipts (< 3 required)` HOLD captain line, the 2-valid-round sentence, and the Holds-paragraph `quorum < 3` bound), the roster table and profile-paths sentence (the `reviewer-glm` and `reviewer-glmf` rows and the `~/.vibe/agents/reviewer-glm.toml` / `~/.vibe/agents/reviewer-glmf.toml` paths are restored), the §1 spawn examples and the template T-F judge token (reviewer-ds example → reviewer-glm), the §2/§3/§4 receipt-collection lists (back to the five `{reviewer-glm,reviewer-ds,reviewer-m5f,reviewer-nano,reviewer-glmf}.json` names), the §4 step 1 spawn list. CP15 also retired `agents/reviewer-glm.toml` and `agents/reviewer-glmf.toml` to `agents/retired/` and re-pointed `agents/advisor.toml` `active_model` (glm-5-3 → mistral-5-0-flash); reverting CP15 moves both tomls back from `agents/retired/` to `agents/` and re-points `active_model` back (mistral-5-0-flash → glm-5-3) — those are tracked-file changes and revert via git. **Sweep exemption (annotated):** glm/glmf judge tokens in the cross-reference grammar (the §1 AR-1 block, the §2 id-format norm, and the rule-3 token enumeration) and in historical records stay verbatim per the never-recompute precedent — reverting CP15 never rewrites them; historical receipts and RELAY-NOTE validation lines carrying glm/glmf tokens remain as-emitted historical state (`workspaces/` is gitignored). **Annotation duty:** at revert time write `revert CP15 sha=<sha>` to notes.md (the final revert commit sha, written only after the full revert verifies). Mechanical rollback = `git revert` of the CP15 commit sha(s). Trial-end teardown (captain decision 2026-12-19): the panel-trial telemetry paragraph and workspaces/vibe/panel-trial.jsonl were removed at trial end after a final aggregation pass (summary block in notes.md); neither a CP14 nor a CP15 revert restores them.
 
 ## 7. Merge precondition
 
@@ -734,8 +731,6 @@ deviation from the append-before-spawn ordering — a REVIEW-DISPATCH line
 observed after the spawn it describes — is surfaced as a deviation in the
 synthesis.
 
-**Panel trial telemetry (non-normative).** During the 5-judge trial the orchestrator appends exactly one JSON line to `workspaces/vibe/panel-trial.jsonl` immediately after each REVIEW-GATE line append (HOLD included; resolution-only dirs emit none). The file is trial-scoped, non-normative, and read by no gate rule; a missing or unwritable file never affects any verdict. An append failure also appends one failure-only line to `workspaces/vibe/notes.md` (`trial append failure: round_dir=<nNNN[-fix]> kind=<gate|telemetry>`), counted at aggregation before totals are compared. Judge identity in the record comes from the orchestrator's spawn record (config_name → receipt path for that round), never from the receipt's self-reported `reviewer` field. At trial end (captain decision): one aggregation pass over the file, one summary block appended to `workspaces/vibe/notes.md`, then the file is deleted and this paragraph removed (trial-end teardown on captain decision; the section-6 rollback paragraphs govern CP reverts only, not trial end). Each record appended during the 5-judge trial has exactly the top-level fields "slug" (target slug), "round_dir", "receipts" (an object mapping each of the five judge tokens glm/ds/m5f/nano/glmf to its receipt path, taken from the orchestrator's spawn record), and "findings" (an array of objects with fields judge, id, path, defect_class, anchor, blocking, concur, concur_blocking); "anchor" is the CP11 canonical form of the finding's anchor — **the canonical segment list, serialized for display as the segments joined with their original separator characters** — or the line number / `GLOBAL` for line-anchored findings — never the raw receipt object. **One comparison object is pinned: the canonical segment list.** Rule-3 corroboration, rule-4 NEW matching, and divergence counting compare canonical segment lists element-wise with separator identity not compared (section 3); **matching is NOT string equality** — two anchors whose serialized strings differ (e.g. `a/b` vs `a>b`) can still match, and the serialization is a display form only. The same canonical segment lists underlie rule-3 corroboration, rule-4 NEW matching, divergence counting, and this telemetry field, **with one named exception: the title-anchor backstop, which is evaluated on the RAW anchor before canonicalization (canonicalization never applies to title-anchored findings)**; cross-reference-id findings carry concur=1 and concur_blocking=1 and never corroborate; no other top-level fields. Records appended before CP10 in the same trial-scoped file map the earlier four judge tokens glm/ml4/ds/m5f and are aggregated as historical lines. Records appended before CP11 carry their as-emitted anchor strings and are aggregated as historical lines (same treatment as the pre-CP10 four-judge-token records).
-
 ## Constraints
 
 - Panelists perform **NO writes** (no file-write capability — a hard ceiling
@@ -757,7 +752,7 @@ synthesis.
   except that a panel slot silently evicted by the harness's live-child limit
   **is respawned fresh** (REVIEW-CORE v1.4 rule 20). Never keep idle
   non-review children alive while a panel is live (REVIEW-CORE v1.4 rule 20).
-- The panel size is 5 spawns per round; the harness enforces its own
+- The panel size is 3 spawns per round; the harness enforces its own
   live-child limit (silently closing the longest-finished idle child; respawn
   evicted panel slots fresh, wait-and-retry once on a blocked spawn then
   report). New skills/profiles need a session restart to register.
