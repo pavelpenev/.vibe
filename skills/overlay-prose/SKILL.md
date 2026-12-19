@@ -3,16 +3,16 @@ name: overlay-prose
 description: "Prose/doc-review overlay for the review panel (artifact_type: prose). Load only when the dispatch names this overlay. Supplies the per-type review facets, the reference-file load-when table, and the evidence contract for docs, reports, and non-design narrative."
 ---
 
-# overlay-prose v2
+# overlay-prose v3
 
-version: 2
+version: 3
 artifact_type: prose
 
 ## When to load
 
 Load this overlay **only when the review-panel dispatch names `overlay-prose`**.
 The dispatch declares `artifact_type: prose`; if the artifact type is not
-`prose`, do not apply this overlay. Record `overlay: { "name": "overlay-prose", "version": "2" }`
+`prose`, do not apply this overlay. Record `overlay: { "name": "overlay-prose", "version": "3" }`
 in the receipt before emitting it.
 
 Review technical prose only (specs, API docs, design docs, reference manuals)
@@ -40,6 +40,21 @@ contradicting evidence and names the title sentence as
 `contradicted_sentence` in the `rationale`. For headingless prose (anchors
 given as `{ "line": <n> }`) the title-anchor check is vacuous: there is no
 H1 section anchor to invalidate.
+A contradiction finding is ONE finding anchored at the section carrying the
+contradicting evidence, with the refuted sentence named verbatim in rationale
+as the `contradicted_sentence` and the refuted sentence's section heading
+named verbatim in rationale; when both sections carry contradictory claims,
+anchor at the earlier in document order (for headingless prose, the earlier
+line). A finding whose scope is the document itself (for example a missing
+required section) anchors at the nearest existing non-title section heading
+containing the omission's evidence, or `GLOBAL` when no section contains it
+— an explicit exception to the do-not-emit clause for whole-document
+omission findings; quote the <= 25-word evidencing line of the anchored
+section and name the absent heading in rationale (it is not quoted). For
+headingless prose, a document-scope finding anchors at the path:line of the
+evidencing line, or GLOBAL when no line contains the omission's evidence.
+Multiple `GLOBAL` findings at one path are never one corroboration group.
+The H1 ban stands.
 
 ## Review facets
 

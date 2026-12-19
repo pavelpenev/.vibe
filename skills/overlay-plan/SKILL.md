@@ -3,16 +3,16 @@ name: overlay-plan
 description: "Plan-review overlay for the review panel (artifact_type: plan). Load only when the dispatch names this overlay. Supplies the per-type review facets and the evidence contract for implementation plans and chunk specs."
 ---
 
-# overlay-plan v1
+# overlay-plan v2
 
-version: 1
+version: 2
 artifact_type: plan
 
 ## When to load
 
 Load this overlay **only when the review-panel dispatch names `overlay-plan`**.
 The dispatch declares `artifact_type: plan`; if the artifact type is not
-`plan`, do not apply this overlay. Record `overlay: { "name": "overlay-plan", "version": "1" }`
+`plan`, do not apply this overlay. Record `overlay: { "name": "overlay-plan", "version": "2" }`
 in the receipt before emitting it.
 
 ## Evidence contract
@@ -24,6 +24,30 @@ verbatim plan text of that step, and its `rationale` includes both
 step claims vs. what the repo/evidence shows). A step that cannot work as
 written is `blocking: true`. First line of each finding is `step <step_id>`
 (or `GLOBAL`).
+
+## Title-anchor rule
+
+A finding anchored at the artifact's document-title heading (the H1) is
+invalid: renormalize the anchor to the `step <step_id>` whose step contains
+the quoted text; if no step contains the quote, do not emit the finding.
+Where a plan artifact is organized in named parts or chunks rather than
+numbered steps, the chunk or part identifier serves as the step id.
+Secrets-security findings are NEVER suppressed: anchor them at the nearest
+containing step (or `GLOBAL`), keep `blocking: true`, and name the
+re-anchored target in the `rationale`. A title-contradiction finding anchors
+at the step carrying the contradicting evidence and names the title sentence
+as `contradicted_sentence` in the `rationale`. A contradiction finding is ONE
+finding anchored at the step carrying the contradicting evidence, with the
+refuted sentence named verbatim in rationale as the `contradicted_sentence`
+and the refuted sentence's step id named verbatim in rationale; when both
+steps carry contradictory claims, anchor at the earlier in document order. A
+finding whose scope is the document itself (for example a missing required
+step) anchors at the nearest existing step containing the omission's
+evidence, or `GLOBAL` when no step contains it — an explicit exception to the
+do-not-emit clause for whole-document omission findings; quote the evidencing
+step text and name the absent step in rationale (it is not quoted). Multiple
+`GLOBAL` findings at one path are never one corroboration group. The H1 ban
+stands.
 
 ## Review facets
 

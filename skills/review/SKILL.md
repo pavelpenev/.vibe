@@ -11,7 +11,7 @@ allowed-tools:
   - skill
 ---
 
-# Review — 5-model parallel review panel (CP12)
+# Review — 5-model parallel review panel (CP13)
 
 Review is an orchestrator procedure that expands the review steps of the system
 prompt (design review, plan review, per-chunk verification, final review). It
@@ -43,7 +43,7 @@ Profiles live in `~/.vibe/agents/reviewer-glm.toml`,
 `~/.vibe/agents/reviewer-ds.toml`, `~/.vibe/agents/reviewer-m5f.toml`,
 `~/.vibe/agents/reviewer-nano.toml`, `~/.vibe/agents/reviewer-glmf.toml`, and
 `~/.vibe/agents/verify-executor.toml`. Each panelist embeds REVIEW-CORE v1.4
-verbatim (`skills/review/assets/review-core-v1.2.md`) and is strictly
+verbatim (`skills/review/assets/review-core-v1.4.md`) and is strictly
 read-only with no write capability (a hard ceiling deny that holds under
 auto-approve), and non-interactive.
 
@@ -116,14 +116,69 @@ Template T-A (Phase A — resolution-confirmation; dispatched only to a judge
 with at least one prior finding in the named prior round dir):
 
 ```text
-agents.spawn({ name: "<round-id>-reviewer-glm", config_name: "reviewer-glm", message: "Fix-round re-review <N>, Phase A (resolution-confirmation). Artifact type: <design|plan|code|prose|claim>. REVIEW-CORE v1.4 and defect-classes-v1 apply. Prior round dir: <abs-prior-round-dir>. Your OWN prior finding ids from that round, as a bare list: <id>, <id>. Per id, the fix chunk's claimed status: <id>: claimed-resolved | not-claimed. Read your OWN prior receipt from the named prior round dir, verify each claim against the current tree at HEAD <sha>, and emit your receipt in-band as exactly one fenced review-v1.1 JSON receipt, which the orchestrator persists byte-identical to <abs-pre-created-round-dir>/reviewer-<judge>-res.json, with findings = exactly the prior findings you judge UNRESOLVED, re-anchored at the current HEAD with a fresh class and anchor. Include NO path, line, class, rationale, or quotes from the prior round beyond the bare ids and claimed status above; include NO other judge's ids. Never read other judges' receipts; never re-file a prior finding verbatim. Emit exactly one fenced review-v1.1 JSON receipt." })
+agents.spawn({ name: "<round-id>-reviewer-glm", config_name: "reviewer-glm", message: "Fix-round re-review <N>, Phase A (resolution-confirmation). Artifact type: <design|plan|code|prose|claim>. REVIEW-CORE v1.4 and defect-classes-v1 apply. Prior round dir: <abs-prior-round-dir>. Your OWN prior finding ids from that round, as a bare list: <id>, <id>. Per id, the fix chunk's claimed status: <id>: claimed-resolved | not-claimed. Read your OWN prior receipt from the named prior round dir, verify each claim against the current tree at HEAD <sha>, and emit your receipt in-band as exactly one fenced review-v1.1 JSON receipt, which the orchestrator persists byte-identical to <abs-pre-created-round-dir>/reviewer-<judge>-res.json, with findings = exactly the prior findings you judge UNRESOLVED, re-anchored at the current HEAD with a fresh class and anchor. Include NO path, line, class, rationale, or quotes from the prior round beyond the bare ids and claimed status above; include NO other judge's ids. Never read other judges' receipts; never re-file a prior finding verbatim. Apply anchor-rules block AR-1 (reproduced verbatim in this dispatch immediately after this sentence) when re-anchoring unresolved findings and when writing finding ids. Emit exactly one fenced review-v1.1 JSON receipt." })
 ```
 
 Template T-B (Phase B — blind new-defect sweep; the gate receipt; every
 round, including fix-round re-reviews):
 
 ```text
-agents.spawn({ name: "<round-id>-reviewer-glm", config_name: "reviewer-glm", message: "Review round <N>, artifact_type: <design|plan|code|prose|claim>. REVIEW-CORE v1.4 and defect-classes-v1 apply. Load the overlay skill `overlay-<type>` via the skill tool. Target: <files/diff/range>. Intent: <goal>. HEAD: <sha>. Quote every section anchor verbatim from the artifact's own heading text — copy the heading line including its numbering, punctuation, and casing; do not rephrase or reformat it. Emit exactly one fenced review-v1.1 JSON receipt in-band — the orchestrator persists it byte-identical to <abs-pre-created-round-dir>/reviewer-<judge>.json. Never read any other round's receipts." })
+agents.spawn({ name: "<round-id>-reviewer-glm", config_name: "reviewer-glm", message: "Review round <N>, artifact_type: <design|plan|code|prose|claim>. REVIEW-CORE v1.4 and defect-classes-v1 apply. Load the overlay skill `overlay-<type>` via the skill tool. Target: <files/diff/range>. Intent: <goal>. HEAD: <sha>. Quote every section anchor verbatim from the artifact's own heading text — copy the heading line including its numbering, punctuation, and casing; do not rephrase or reformat it. Apply anchor-rules block AR-1 (reproduced verbatim in this dispatch immediately after this sentence). Emit exactly one fenced review-v1.1 JSON receipt in-band — the orchestrator persists it byte-identical to <abs-pre-created-round-dir>/reviewer-<judge>.json. Never read any other round's receipts." })
+```
+
+```text
+Anchor-rules block AR-1 (CP13) — single normative home of the dispatch anchor and
+id-format rules. Every dispatch message reproduces this block verbatim immediately
+after the sentence that names it, so each dispatch is self-contained. Sub-rule (f)
+is the §2 id-format norm sentence copied byte-for-byte after the `(f) ` label,
+written as one unwrapped physical line so the byte-copy holds; the §2 text is
+normative for validate_receipt.py.
+
+Anchor rules by artifact type — labeled sub-rules (apply exactly):
+(a) Type-scoped anchor forms — for design artifacts and for prose artifacts whose
+    document has headings, anchor each finding at the most specific section heading
+    whose section fully contains the finding's scope, with the anchor's section
+    string quoting that heading line verbatim, and never anchor at the document
+    title (H1); for headingless prose artifacts, anchor by `path:line` per the
+    prose contract (the title-anchor check is vacuous there); for plan artifacts,
+    anchor at `step <step_id>` of the step whose scope contains the finding,
+    quoting that step's text verbatim, and never anchor at a heading or a bare
+    line — where a plan artifact is organized in named parts or chunks rather than
+    numbered steps, the chunk or part identifier serves as the step id; for code
+    and claim artifacts the per-type contract's anchor form governs unchanged.
+(b) Contradiction findings (design, prose, plan) — a contradiction finding is ONE
+    finding anchored at the section (design, headed prose), step (plan), or
+    `path:line` (headingless prose) carrying the contradicting evidence, quoting
+    that evidence verbatim, with the refuted sentence named verbatim in rationale
+    as the contradicted_sentence and the refuted sentence's section heading (or
+    step id) named verbatim in rationale; when both sides carry contradictory
+    claims, anchor at the earlier in document order (the earlier section for
+    design and headed prose, the earlier step for plan, the earlier line for
+    headingless prose).
+(c) Title contradiction — for a title contradiction the anchor is the evidence
+    section (design, headed prose), evidence step (plan), or evidencing `path:line`
+    (headingless prose) carrying the contradicting evidence, never the H1, and the
+    title sentence is the contradicted_sentence named verbatim in rationale; the
+    H1 ban stands.
+(d) Document scope — a finding whose scope is the document itself (for example a
+    missing required section) anchors at the nearest existing non-title section
+    heading that contains the omission's evidence (design, headed prose), the
+    nearest existing step that contains it (plan), or the `path:line` of the
+    evidencing line (headingless prose), quoting the evidencing line or step text
+    (subject to the per-type contract's quote limits) and naming the expected
+    absent heading or step in rationale (it is not quoted from the artifact); when
+    no section, step, or line contains the omission's evidence, anchor at `GLOBAL`;
+    for whole-document omission findings this sub-rule is an explicit exception to
+    the overlay title-anchor rule's do-not-emit clause and to sub-rule (a)'s
+    fully-contains clause, and it never licenses an H1 anchor; emit one finding
+    per absent section or step with the absent heading or step named in rationale,
+    and multiple `GLOBAL` findings at one path are never one corroboration group.
+(e) Non-refutation cross-section claims (design, headed prose) — emit one finding
+    per spanned section, each anchored at its own section heading, with sibling
+    finding ids cross-referenced in rationale, and do not anchor at a common
+    ancestor section (for top-level siblings the nearest common ancestor may be
+    the H1, and H1 anchors match nothing under the title-anchor backstop).
+(f) Finding-id norm: each finding's own id is F<N> — a per-receipt sequence (F1, F2, ...) with no judge token, colon, or round-dir qualifier. A cross-reference id — an id containing a judge token (glm/ds/m5f/nano/glmf) delimited by non-alphanumerics other than the emitting receipt's own judge token, OR this target's current or any prior round-dir identifier, OR the target slug (case-insensitive vs the round dirs on disk) — is exempt from the format check, is written round-dir-qualified as <round-dir>/<judge>:<id> (e.g. n003-fix/ds:F4), and never corroborates (rule 3). An id prefixed with the emitting receipt's own judge token (e.g. ds:F1 in a reviewer-ds receipt) is a format violation (RELAY-NOTE emission defect; never automatic exclusion) and is stripped of that prefix only for the rule-3 cross-reference test.
 ```
 
 (repeat each template with `reviewer-ds` / `reviewer-m5f` / `reviewer-nano` / `reviewer-glmf` and their
@@ -140,9 +195,22 @@ Each panelist, per round:
    matching the declared artifact type (`overlay-design` /
    `overlay-plan` / `overlay-code` / `overlay-prose` / `overlay-claim`) and
    records it verbatim in the receipt `overlay` field. The overlay version
-   is per-overlay, not uniform: `overlay-design` is version `"3"`,
-   `overlay-prose` is version `"2"`, the other overlays `"1"` — e.g.
-   `{ "name": "overlay-design", "version": "3" }`.
+   is per-overlay, not uniform; the normative pin source is the fenced
+   overlay-pin block below — record exactly the version it names for the
+   loaded overlay.
+
+```text
+overlay-pin name=overlay-design version=4
+overlay-pin name=overlay-prose version=3
+overlay-pin name=overlay-plan version=2
+overlay-pin name=overlay-code version=1
+overlay-pin name=overlay-claim version=1
+```
+
+The fenced overlay-pin block above is the single normative, machine-parseable pin source; no other pin statement exists in this document.
+
+Finding-id norm: each finding's own id is F<N> — a per-receipt sequence (F1, F2, ...) with no judge token, colon, or round-dir qualifier. A cross-reference id — an id containing a judge token (glm/ds/m5f/nano/glmf) delimited by non-alphanumerics other than the emitting receipt's own judge token, OR this target's current or any prior round-dir identifier, OR the target slug (case-insensitive vs the round dirs on disk) — is exempt from the format check, is written round-dir-qualified as <round-dir>/<judge>:<id> (e.g. n003-fix/ds:F4), and never corroborates (rule 3). An id prefixed with the emitting receipt's own judge token (e.g. ds:F1 in a reviewer-ds receipt) is a format violation (RELAY-NOTE emission defect; never automatic exclusion) and is stripped of that prefix only for the rule-3 cross-reference test.
+
 2. Reviews per **REVIEW-CORE v1.4** and the per-type evidence contract in
    `skills/review/assets/contracts/{design,plan,code,prose,claim}.md`, using
    the closed defect-class enum v1
@@ -179,9 +247,9 @@ rules 1-5 verbatim on the collected receipts.
 Receipts are the only normative loop state.
 Exception: notes.md transition and decision records — the
 accept-with-documented-residual record (§8 step 2), loop-decision lines
-(§8 step 3), dispatch records (§8 step 1), and adjudication lines (§3 rule 3, duty D2) — are normative for phase
+(§8 step 3), dispatch records (§8 step 1), adjudication lines (§3 rule 3, duty D2), convergence lines (§3 convergence pass), and receipt-validation lines (§4 step 2) — are normative for phase
 transitions and loop decisions; citation-check decision lines (§4 step 1 sub-step 0a) are normative for the dispatch precondition they record; receipts remain the only normative REVIEW
-state. Rounds live in
+state. Convergence lines are normative inputs to the §8 step 3 loop judgment, the §8 step 6 churn judgment, and fix-brief scoping; receipt-validation lines are normative for the collect-time validation step; neither alters gate counts, verdicts, or rule-5 arming. Rounds live in
 `review-receipts/<target-slug>/n<NNN>/` (`reviewer-*.json` inside), where
 `NNN` is one monotonic numeric counter per target, shared by review rounds
 and fix rounds (fix rounds carry a `-fix` suffix: `n<NNN>-fix`); `NNN` is
@@ -222,9 +290,17 @@ the prior round dir.
    where the **normalized path** strips the repo-root prefix and any leading
    `./`, converts backslashes to slashes, and is otherwise case-sensitive
    (`GLOBAL` matches only `GLOBAL`). A receipt is valid iff it
-   parses as `review-v1.1`, is verdict-consistent under REVIEW-CORE v1.4
+   parses as `review-v1.1` (required fields present with correct types per
+   the frozen schema asset `skills/review/assets/review-receipt-schema-v1.1.md`
+   are part of parsing — a clarification, outcomes preserved), is verdict-consistent under REVIEW-CORE v1.4
    rule 10 (`NEEDS_WORK` iff >= 1 `blocking: true` finding; `ACCEPT` iff 0
-   blocking findings), and its round dir's `NNN >= SESSION`. The tests are
+   blocking findings), and its round dir's `NNN >= SESSION`. The orchestrator
+   consumes the emission-validation results (the §4 step 2 receipt-validation
+   lines) at collect time as record-consumption-for-inform — the orchestrator
+   reads the lines when collecting; this is not a gate-time precondition
+   (§4 step 2's no-gate-time-precondition clause governs) and the tests below
+   remain the normative gate; id-format and overlay-pin defects are RELAY-NOTE
+   emission defects only, never automatic exclusion. The tests are
    ordered: **staleness is tested FIRST, from the round dir's `NNN` alone**,
    and wins over the other two.
    - **Stale** (`NNN < SESSION`): exclude immediately, **no respawn** — a
@@ -267,7 +343,7 @@ the prior round dir.
    (`glm`/`ds`/`m5f`/`nano`/`glmf`) delimited by non-alphanumerics, OR this target's current
    or any prior round-dir identifier or slug (case-insensitive vs the round
    dirs on disk) — it never corroborates and surfaces as a single-judge
-   finding. **Classification divergence:** a DEFECT paired with a different
+   finding. **Self-prefix strip (CP13):** before the cross-reference test, an id that begins with the emitting receipt's own judge token followed by a non-alphanumeric delimiter is stripped of that prefix (ds:F1 in a reviewer-ds receipt is tested as F1); the unstripped id is what the receipt records and what the validator format-checks. A cross-reference id is written round-dir-qualified as `<round-dir>/<judge>:<id>` (e.g. `n003-fix/ds:F4`); wherever a `<judge>:<id>` member token is parsed — a D2 adjudication entry's member list included — the member is parsed at the first known-judge-token prefix (so `n003-fix/ds:F4` parses as judge `ds`, id `F4`). **`GLOBAL` discriminator (CP13):** `GLOBAL`-anchored findings never form a corroboration group with each other — each is treated as a single-judge finding (surface + D2 arming per finding) and the group is examined by the convergence pass, which records the same-/distinct-substance judgment. **Classification divergence:** a DEFECT paired with a different
    kind OR a different `defect_class` at the same normalized path+anchor
    (within tolerance) in another valid receipt does NOT corroborate (`-res`
    receipts never corroborate) and NEVER counts toward
@@ -331,7 +407,14 @@ the prior round dir.
    blocker supersedes the warning trigger. The stop condition only prevents
    arming NEW fix rounds — a fix round already armed still runs per rule 4,
    even in a round that would otherwise stop.
-**Anchor tolerance and canonicalization (step 3).** Receipt bytes are persisted byte-identical (§2); canonicalization affects only comparison and telemetry, never stored receipts. Check anchor tolerance per artifact type: for `code`, two anchors match when `|line_a - line_b| <= 5`; for markdown artifacts (`design`, `plan`, `prose`), when the `section` paths are equal after the CP11 anchor canonicalization below — except **headingless `prose` artifacts**, which may anchor by `{line}` and then match with the same tolerance as `code` (`|line_a - line_b| <= 5`); anchors in different modes (`section` vs `line`) never match; for `claim`, when both are `GLOBAL`, or when both are anchored as `path:line`, in which case they match on identical `path` with `|line_a - line_b| <= 5`. Line anchors, `path:line` claim anchors, and `GLOBAL` are NOT canonicalized.
+
+**Convergence pass (CP13; deliberately not a numbered gate rule — all "rules 1-5" glosses stay valid).** After rule 5 and before the convergence view is issued (§4 step 3), the orchestrator performs one substantive convergence pass by direct read only — the standing ban on automated substance matching is unchanged, and no matching, chaining, or union-find code or instruction may be introduced. Inputs: (i) the current round's collected sweep receipts; (ii) the rule-5 prior set (prior same-target sweep receipts with NNN >= SESSION); (iii) prior rounds' notes.md convergence and adjudication lines for the same slug; (iv) the cited artifact locations at current HEAD. Bounding: the pass examines (a) groups touching a blocking finding; (b) any multi-receipt group at the same normalized path whose corroboration keys diverge (candidate fragmentation) or match (candidate collision), blocking or non-blocking; (c) mechanically-NEW findings suspected survivors. De-dup/precedence: a group already covered by a rule-3 conflict-adjudication or D2 adjudication line is not re-recorded as a convergence line; a convergence line never substitutes for a required D2 entry. Judgments never alter the gate line, counts, verdict, or rule-5 outcomes; they are normative inputs to the §8 step 3 loop judgment, the §8 step 6 churn judgment, and fix-brief scoping. Record grammar (one line per group, notes.md):
+```text
+convergence <slug>/<round-dir> members=<judge>:<id>[, <judge>:<id>...] judgment=<same-substance|distinct-substance|unsure> evidence=<free text> rationale=<free text>
+```
+Parse rule: the first token after `convergence` is the slug-qualified round dir; `members=` is the first key=value field; `judgment=` takes a single token; `evidence` is everything between ` evidence=` and the first ` rationale=`; free text must not contain ` members=`, ` judgment=`, ` evidence=`, ` rationale=`; there is no `decision=` field.
+
+**Anchor tolerance and canonicalization (step 3).** Receipt bytes are persisted byte-identical (§2); canonicalization affects only comparison and telemetry, never stored receipts. Check anchor tolerance per artifact type: for `code`, two anchors match when `|line_a - line_b| <= 5`; for markdown artifacts (`design`, `plan`, `prose`), when the `section` paths are equal after the CP11 anchor canonicalization below — except **headingless `prose` artifacts**, which may anchor by `{line}` and then match with the same tolerance as `code` (`|line_a - line_b| <= 5`); anchors in different modes (`section` vs `line`) never match; for `claim`, when both are `GLOBAL`, or when both are anchored as `path:line`, in which case they match on identical `path` with `|line_a - line_b| <= 5`. Line anchors, `path:line` claim anchors, and `GLOBAL` are NOT canonicalized. **Granularity adjudication (CP13):** when two findings' anchors differ in granularity (a section vs a subsection or step within it), the orchestrator adjudicates by direct read under the rule-3 conflict-adjudication duty, comparing scope containment, not string equality.
 
 **Anchor canonicalization pipeline (CP11).** Applies to markdown `section` anchors only (`design`, `plan`, `prose`); `defect_class` labels and `blocking` flags are **never** canonicalized.
 
@@ -384,10 +467,7 @@ S5 and S6 are not part of this pipeline; numbering is preserved for cross-refere
 **Title-anchor backstop (rules 3/5).** For markdown types a title (H1)
 anchor matches nothing for rule-3 corroboration or rule-5 NEW matching;
 each title-anchored finding surfaces as one captain line that REPLACES
-(not duplicates) its single-judge surface line. This covers `plan` too
-(accepted cost until overlay-plan v2: a plan title-anchored pair demotes
-a would-be corroborated blocker to ACCEPT + one surface line and always
-evaluates as NEW). The backstop is evaluated on the RAW anchor before canonicalization; canonicalization never applies to title-anchored findings.
+(not duplicates) its single-judge surface line. The backstop is evaluated on the RAW anchor before canonicalization; canonicalization never applies to title-anchored findings.
 
 **Holds.** Holds take precedence over ACCEPT: a round whose only substantive
 findings are `UNVERIFIABLE` (no corroborated blocker) and any round with
@@ -443,7 +523,13 @@ rule 1).
    included) IMMEDIATELY on arrival, before any verification, adjudication,
    or gate computation. A receipt not yet persisted does not exist for quorum
    purposes.**
-3. **Gate** — run the manual corroboration gate (rules 1-5) verbatim (section 3), **including the rule-3 D2 adjudications, which complete within the gate evaluation and before the REVIEW-GATE line is appended**; the appended line's `armed=` field reflects the post-D2 state (a non-corroborated blocker adjudicated `refuted` does not arm — see rule 3); D2 coverage counts only non-corroborated `blocking: true` findings **from valid sweep receipts** (excluded receipts keep the rule-1 surface-line treatment and never arm; `secrets-security` findings are relayed, never adjudicated). Then issue the convergence view (Synthesis). **For rounds that HOLD at rule 2 or otherwise do not run rule 3, the REVIEW-GATE line is appended without prior D2 coverage (no arming decision is made; the line reads `armed=none`) and the deviation clause does not apply to that append; D2 entries for rule-1-surfaced blocking findings from valid receipts remain due before the convergence view is issued.**
+   **Ordering (CP13): persist → collect-time read-back → validate.** Immediately after persisting, read the persisted file back and hash-compare `sha256(persisted file bytes)` against `sha256(extraction bytes)` — the in-band fenced extraction is the exact bytes between the opening and closing fence lines of the panelist's single fenced `review-v1.1` JSON block (fence lines and language tag excluded, no re-encoding, no newline added or removed); a missing or mismatched file is a protocol deviation surfaced to the captain (one line) and the receipt is treated as missing for rule-1 purposes until re-persisted. Then validate read-only: `python3 <vibe-root>/skills/review/assets/validate_receipt.py <receipt.json> <slug> <vibe-root>`, invoked only on receipts whose round's EARLIEST notes.md dispatch record carries `cp=<CP13>` or later — the earliest dispatch record governs the applicability boundary (a round first dispatched without `cp=` and respawned with it is not a validator input); a fresh round (`NNN >= SESSION`) whose earliest dispatch record lacks `cp=` is a protocol deviation — one notes.md deviation line plus one inform-only captain line; rounds with `NNN < SESSION` are historical and never validator inputs. **Interpreter unavailable** (the invocation fails to execute at all) ⇒ write the per-session line `receipt-validation unavailable reason=interpreter-unavailable` once per session and record-and-continue for the rest of the session; rule-1 gate-time validity tests remain fully in force. Record grammar (orchestrator-written, one line per validation run, appended immediately after each run, successes included):
+   ```text
+   receipt-validation <slug>/<round-dir> judge=<token> exit=<0|1|2> defects=<none|class;...|validator-error>
+   receipt-validation unavailable reason=interpreter-unavailable
+   ```
+   `judge=<token>` ∈ {glm, ds, m5f, nano, glmf}; fixed defects vocabulary: `parse`, `schema-version`, `schema-fields`, `verdict-inconsistency`, `id-format`, `overlay-pin`, `style-cap`, `validator-error` (`validator-error` is emitted only with `exit=2`; exit-2 lines never read `defects=none`); per-receipt exit tokens are exactly `0|1|2`. These receipt-validation lines are normative for the collect-time validation step — the step is incomplete until each line is written; **no gate-time precondition consumes them** (rule 1 remains the normative gate).
+3. **Gate** — run the manual corroboration gate (rules 1-5) verbatim (section 3), **including the rule-3 D2 adjudications, which complete within the gate evaluation and before the REVIEW-GATE line is appended**; the appended line's `armed=` field reflects the post-D2 state (a non-corroborated blocker adjudicated `refuted` does not arm — see rule 3); D2 coverage counts only non-corroborated `blocking: true` findings **from valid sweep receipts** (excluded receipts keep the rule-1 surface-line treatment and never arm; `secrets-security` findings are relayed, never adjudicated). Then perform the §3 convergence pass — inputs: (i) the current round's collected sweep receipts; (ii) the rule-5 prior set (prior same-target sweep receipts with `NNN >= SESSION`); (iii) prior rounds' notes.md convergence and adjudication lines for the same slug; (iv) the cited artifact locations at current HEAD — and issue the convergence view (Synthesis). **For rounds that HOLD at rule 2 or otherwise do not run rule 3, the REVIEW-GATE line is appended without prior D2 coverage (no arming decision is made; the line reads `armed=none`) and the deviation clause does not apply to that append; D2 entries for rule-1-surfaced blocking findings from valid receipts remain due before the convergence view is issued.**
 4. **On fail or armed fix round** — per rules 3–5 at most one fix round is
    armed per round (a corroborated blocker supersedes warnings; an
    uncorroborated blocker arms one like a new warning): one fix round
@@ -490,6 +576,8 @@ Reverting **CP10** restores the 4-model panel (reviewer-glm, reviewer-ml4, revie
 Reverting **CP11** reverts every site the CP touches: **(1)** skill §3 rule 3 corroboration key wording (edit b) and divergence-count wording (edit c) revert to "anchors within the step-3 tolerance"; **(2)** the §3 State paragraph loses the adjudication-lines enumeration (edit d); **(3)** the §3 D2 duty paragraph, its timing/HOLD carve-out, consequences (including the one-sentence refuted-disarm pin and the per-refutation inform-only captain line), record format and parse rule, excluded-receipts scope, deviation clause, and rule-10 clarification are deleted (edits e, o; §3 v5); **(4)** the anchor-tolerance paragraph and the inserted canonicalization spec (split/trim/rejoin, pinned whitespace class, S1–S4+S7, regex, disclosures, de-contextualized examples table) are removed (edit f), restoring the pre-CP11 normalization (trim, collapse internal whitespace, case-insensitive, leading `#` prefixes ignored, `>`/`/` segments compared one by one); **(5)** the title-anchor backstop loses the one added raw-anchor sentence and reverts to the pre-CP11 paragraph verbatim (edit g — the v4 predicate machinery was already deleted in v5 and never lands); **(6)** rule 5's markdown and claim lines revert (edit h); **(7)** §4 steps 3–4 lose the D2 ordering sentences and the step-4 dispatch-precondition insertion, including its secrets-security exclusion (edit i); **(8)** §8 step 6 loses the CP11-canonicalization parenthetical (edit j); **(9)** the Synthesis convergence-view bullet loses the D2 clause (edit k); **(10)** the Synthesis telemetry anchor wording reverts (edit l); **(11)** the T-B dispatch template loses the verbatim-heading sentence (edit m); **(12)** rule 3's arming clause loses the refuted-disarm sentence and the valid-receipts-only scope clause (edit o); **(13)** the "6-rule" gloss fixes in `prompts/orchestrator.md`, `skills/design/SKILL.md` step 7, and `skills/plan/SKILL.md` step 6 revert to "apply the manual 6-rule corroboration gate" (design §5). No manual teardown: CP11 adds no files, no log-line types, and no schema fields; historical notes.md adjudication, landing, and hand-audit lines and pre-CP11 panel-trial.jsonl anchor strings remain as historical records (`workspaces/` is gitignored). REVIEW-GATE lines emitted under CP11 keep their as-emitted counts — history is never recomputed. (The skill title's CP number is bumped only when the CP lands, and reverts with it.) Deleted-machinery references (emission-defect record, consumption clauses, total predicate) are absent because that machinery never lands. Mechanical rollback = `git revert` of the CP11 commit sha.
 
 Reverting **CP12** removes the pre-dispatch citation check: the tracked tool `skills/review/assets/check_citations.py` is deleted, **the skill header CP number reverts from (CP12) to its pre-CP12 value ((CP11) if CP11 landed first, else (CP10))**, the §3 State enumeration amendment (citation-check decision lines) is removed, the §4 step 1 sub-step (0a) paragraph is removed, the §8 step 5 citation-check sentence **including its interpreter-unavailable waiver sentence** is removed, and the one-sentence references in `skills/plan/SKILL.md` Phase 3 step 6 and `skills/design/SKILL.md` Phase 3 step 7 are removed, restoring the prior dispatch checkpoint exactly. No gate rule, log-line grammar, receipt schema, or round-dir layout changes are involved, so no teardown of existing round dirs, SESSION markers, REVIEW-GATE lines, or notes.md records is required — notes.md citation-check decision lines remain as historical records. Manual teardown (`workspaces/` is gitignored): none required; `.scratch/citation-check/` copies may be deleted or left — no rule reads them.
+
+Reverting **CP13** reverts every site the CP touches, via the per-chunk revert sequence F → E → D2 → D1 → C → B → A (seven reverts, one per landed chunk commit on `cp13`; reverting the chunk F commit alone is never a CP13 rollback — it inverse-applies only the `prompts/orchestrator.md` paragraph and leaves the other six chunk commits live): the skill header CP number, the §1 AR-1 block and template pointer sentences, the §2 fenced pin block and id-format norm, the §3 State enumeration amendment, the rule-1 and rule-3 amendments, the convergence pass paragraph, the anchor-tolerance granularity guidance, the title-anchor backstop carve-out removal, the §4 step 2 collect-time read-back/validation ordering and receipt-validation grammar, the §4 step 3 convergence-pass invocation, the §8 step 1 `cp=` dispatch-record field, the Synthesis telemetry read-back and convergence-view reference, and the Constraints RELAY-NOTE extension are removed; the review-core rename and the check_citations v1.3 change revert via git (tracked files); overlay-plan reverts to v1 with the §2 pin row and the title-anchor backstop carve-out restored. Precondition (non-destructive): reverts run only from a clean index with unrelated worktree changes stashed and restored afterwards (or as path-scoped reverts limited to the CP13 paths); a conflict aborts the sequence, keeping the last good recovery point. Manual teardown (NOT accomplished by `git revert` — `workspaces/` is gitignored): convergence lines and receipt-validation lines in `workspaces/vibe/notes.md` remain as historical records (CP11/CP12 precedent — history is never recomputed); validator-extended RELAY-NOTE.md content remains historical; no log-grammar, schema, or round-dir teardown (none changed); `workspaces/vibe/panel-trial.jsonl` untouched. **Annotation duty:** at revert time write `revert CP13 sha=<sha>` to notes.md (the final revert commit sha of the completed sequence, written only after the full sequence verifies); post-revert overlay-pin comparisons skip round dirs whose dispatch-record HEAD predates the recorded revert sha; CP13-era receipts recording overlay.version values against reverted pin rows are recorded historical state, never re-written; re-applying CP13 requires an explicit `grandfather CP13 sha=<sha>` notes.md line to re-include specific dirs. Mechanical rollback = the per-chunk revert sequence above.
 
 ## 7. Merge precondition
 
@@ -558,12 +646,12 @@ per step 3 — never silently.
    reading `verdict=ACCEPT` AND `armed=none`, AND the artifact carries
    no delta since that round's recorded dispatch HEAD. At dispatch time
    the orchestrator records one notes.md line
-   `dispatch HEAD <sha> fingerprint <h> paths <p1,p2,...> for <slug> <round>`
+   `dispatch HEAD <sha> fingerprint <h> paths <p1,p2,...> for <slug> <round> cp=<CPNN>`
    for EVERY round, where <sha> is the HEAD at dispatch, <p1,p2,...> are
    the reviewed target paths, and <h> is the sha256 of the output of
    `find <paths> -type f -print0 | sort -z | xargs -0 sha256sum` — a
    content fingerprint of every file under the target paths
-   (tracked, untracked, and ignored alike, names and contents). No delta
+   (tracked, untracked, and ignored alike, names and contents). `cp=<CPNN>` is placed immediately after the round token and before any trailing prose (live records carry trailing parenthetical prose after the round token, so the position is pinned relative to the round token, not as a final field); the REVIEW-DISPATCH log line is unchanged. No delta
    means recomputing that fingerprint at check time over the same recorded
    paths yields the recorded <h> — changes outside the target paths do not
    affect it. Where a round has multiple dispatch records (rule-1 respawn),
@@ -645,7 +733,7 @@ After each gate, return one convergence view:
   same standing as the ESCALATE-class secrets bullet
 - divergent / single-judge findings, which judge raised each, and the
   orchestrator's adjudication outcome for each conflict and for each non-corroborated blocker per the rule-3 D2 duty (evidence,
-  decision, rationale recorded in notes.md)
+  decision, rationale recorded in notes.md), plus the §3 convergence pass's judgments for the groups it examined (same-/distinct-substance/unsure, with evidence and rationale recorded in notes.md convergence lines)
 - style/readability findings (recorded, non-gating, cap 5)
 - round verdict (ACCEPT / NEEDS_WORK) and, on failure, the fix + re-dispatch plan
 - whether another round is warranted, per the orchestrator's loop judgment (§8 step 3)
@@ -681,7 +769,7 @@ deviation from the append-before-spawn ordering — a REVIEW-DISPATCH line
 observed after the spawn it describes — is surfaced as a deviation in the
 synthesis.
 
-**Panel trial telemetry (non-normative).** During the 5-judge trial the orchestrator appends exactly one JSON line to `workspaces/vibe/panel-trial.jsonl` immediately after each REVIEW-GATE line append (HOLD included; Phase-A-only dirs emit none). The file is trial-scoped, non-normative, and read by no gate rule; a missing or unwritable file never affects any verdict. An append failure also appends one failure-only line to `workspaces/vibe/notes.md` (`trial append failure: round_dir=<nNNN[-fix]> kind=<gate|telemetry>`), counted at aggregation before totals are compared. Judge identity in the record comes from the orchestrator's spawn record (config_name → receipt path for that round), never from the receipt's self-reported `reviewer` field. At trial end (captain decision): one aggregation pass over the file, one summary block appended to `workspaces/vibe/notes.md`, then the file is deleted and this paragraph removed (trial-end teardown on captain decision; the section-6 rollback paragraphs govern CP reverts only, not trial end). Each record appended during the 5-judge trial has exactly the top-level fields "slug" (target slug), "round_dir", "receipts" (an object mapping each of the five judge tokens glm/ds/m5f/nano/glmf to its receipt path, taken from the orchestrator's spawn record), and "findings" (an array of objects with fields judge, id, path, defect_class, anchor, blocking, concur, concur_blocking); "anchor" is the CP11 canonical form of the finding's anchor — **the canonical segment list, serialized for display as the segments joined with their original separator characters** — or the line number / `GLOBAL` for line-anchored findings — never the raw receipt object. **One comparison object is pinned: the canonical segment list.** Rule-3 corroboration, rule-5 NEW matching, and divergence counting compare canonical segment lists element-wise with separator identity not compared (section 3); **matching is NOT string equality** — two anchors whose serialized strings differ (e.g. `a/b` vs `a>b`) can still match, and the serialization is a display form only. The same canonical segment lists underlie rule-3 corroboration, rule-5 NEW matching, divergence counting, and this telemetry field, **with one named exception: the title-anchor backstop, which is evaluated on the RAW anchor before canonicalization (canonicalization never applies to title-anchored findings)**; cross-reference-id findings carry concur=1 and concur_blocking=1 and never corroborate; no other top-level fields. Records appended before CP10 in the same trial-scoped file map the earlier four judge tokens glm/ml4/ds/m5f and are aggregated as historical lines. Records appended before CP11 carry their as-emitted anchor strings and are aggregated as historical lines (same treatment as the pre-CP10 four-judge-token records).
+**Panel trial telemetry (non-normative).** During the 5-judge trial the orchestrator appends exactly one JSON line to `workspaces/vibe/panel-trial.jsonl` immediately after each REVIEW-GATE line append (HOLD included; Phase-A-only dirs emit none). **Read-back (CP13):** after each REVIEW-GATE append, scan the last 5 lines of `workspaces/vibe/panel-trial.jsonl` for a record whose slug AND round_dir both equal this round's; if absent because the tail holds no record for this round_dir, record kind=missing; if absent because the tail holds a record whose round_dir matches but slug differs, record kind=mismatch; in both cases append the missing telemetry line once, and record the deviation in notes.md as `telemetry read-back deviation: slug=<slug> round_dir=<nNNN[-fix]> kind=<missing|mismatch>`. The read-back assumes a single writer per session (the orchestrator) and is idempotent under an interleaved append — no duplicate line is written. The file is trial-scoped, non-normative, and read by no gate rule; a missing or unwritable file never affects any verdict. An append failure also appends one failure-only line to `workspaces/vibe/notes.md` (`trial append failure: round_dir=<nNNN[-fix]> kind=<gate|telemetry>`), counted at aggregation before totals are compared. Judge identity in the record comes from the orchestrator's spawn record (config_name → receipt path for that round), never from the receipt's self-reported `reviewer` field. At trial end (captain decision): one aggregation pass over the file, one summary block appended to `workspaces/vibe/notes.md`, then the file is deleted and this paragraph removed (trial-end teardown on captain decision; the section-6 rollback paragraphs govern CP reverts only, not trial end). Each record appended during the 5-judge trial has exactly the top-level fields "slug" (target slug), "round_dir", "receipts" (an object mapping each of the five judge tokens glm/ds/m5f/nano/glmf to its receipt path, taken from the orchestrator's spawn record), and "findings" (an array of objects with fields judge, id, path, defect_class, anchor, blocking, concur, concur_blocking); "anchor" is the CP11 canonical form of the finding's anchor — **the canonical segment list, serialized for display as the segments joined with their original separator characters** — or the line number / `GLOBAL` for line-anchored findings — never the raw receipt object. **One comparison object is pinned: the canonical segment list.** Rule-3 corroboration, rule-5 NEW matching, and divergence counting compare canonical segment lists element-wise with separator identity not compared (section 3); **matching is NOT string equality** — two anchors whose serialized strings differ (e.g. `a/b` vs `a>b`) can still match, and the serialization is a display form only. The same canonical segment lists underlie rule-3 corroboration, rule-5 NEW matching, divergence counting, and this telemetry field, **with one named exception: the title-anchor backstop, which is evaluated on the RAW anchor before canonicalization (canonicalization never applies to title-anchored findings)**; cross-reference-id findings carry concur=1 and concur_blocking=1 and never corroborate; no other top-level fields. Records appended before CP10 in the same trial-scoped file map the earlier four judge tokens glm/ml4/ds/m5f and are aggregated as historical lines. Records appended before CP11 carry their as-emitted anchor strings and are aggregated as historical lines (same treatment as the pre-CP10 four-judge-token records).
 
 ## Constraints
 
@@ -694,7 +782,7 @@ synthesis.
   byte-identical to the dispatched receipt path, and adds one `RELAY-NOTE.md`
   per round dir recording the slug, the round dir, and that persistence was
   byte-identical from the panelists' fenced emissions — never a `.json`
-  sibling, so it is never collected as a receipt.
+  sibling, so it is never collected as a receipt. The same per-round-dir `RELAY-NOTE.md` also records validator emission-defect records (id-format, overlay-pin, style-cap) with their receipt-validation line references; the mandate is unchanged — one `RELAY-NOTE.md` per round dir, never a `.json` sibling, never collected as a receipt.
 - Absent or malformed fenced output ⇒ the normal rule-1 respawn → exclusion →
   HOLD path (unchanged).
 - Documented residual: reviewer `bash` remains available and shell redirection

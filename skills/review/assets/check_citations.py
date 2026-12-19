@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mechanical citation checker for review-panel markdown artifacts (CP12, tool_version 1.2).
+"""Mechanical citation checker for review-panel markdown artifacts (CP13, tool_version 1.3).
 
 Usage: python3 check_citations.py <artifact.md> <repo-root>
 
@@ -14,7 +14,7 @@ import re
 import sys
 
 TOOL = "check_citations"
-TOOL_VERSION = "1.2"
+TOOL_VERSION = "1.3"
 
 # DEV-01 (captain-mandated strict decode): the artifact is opened with
 # encoding="utf-8", errors="strict". On UnicodeDecodeError the tool exits 2,
@@ -36,8 +36,10 @@ NOT_CHECKED = [
     "setext headings",
     "backtick and single-token quote spans",
     "quote spans on lines with no pass-A citation",
+    "quote spans crossing a paragraph or fence boundary are not checked (v1.3 paragraph/fence bounding)",
     "quote checks when the attributed file is missing/unreadable (no E entry)",
     "bare-anchor attribution correctness",
+    "bare anchors with no in-clause path mention are not attributed (v1.3 clause-scoped attribution)",
     "line-count formats other than path = N lines (backticked path and bold-number forms are detected)",
     "citations inside fenced blocks",
     "lint codes (CL-150:17)",
@@ -47,6 +49,7 @@ NOT_CHECKED = [
     "section anchors in negated clauses (NEG_RE tokens anywhere in the anchor's clause, either direction) are suppressed, not checked — a deliberate false-negative bias; residual: a negation token separated from the anchor by a sentence delimiter (e.g. \"no. §13\") is outside the clause and not suppressed, and guard-rejected URL text is not masked, so its dots still delimit clauses on such lines (anchors there degrade to self/advisory)",
     "doc-qualification forms other than <path> §N / §N of <path> (path must end .md, immediately adjacent, guard-passing) are treated as bare/self",
     'HEADING_RE token extraction includes parenthesized suffixes in its lookahead — "## 10.2(e) Scope" yields token "10.2", and "## 12(3)"-style headings yield token "12" (behavior change from v2, disclosed)',
+    "multi-form extent check compares the maximum form extent against the cited end (v1.3 union check)",
 ]
 
 __doc__ += "\n".join("- " + s for s in NOT_CHECKED) + "\n"
@@ -237,10 +240,22 @@ def _check_line_citation(path, start, end, via, pass_letter, cite, repo_root, fi
         conditions.append(("BLANK_RANGE_END", "end line %d is blank" % end))
     module = MODULES.get(os.path.splitext(full)[1])
     if end > start and module is not None and module.opens_form(lines[start - 1]):
-        fend = module.form_extent(lines, start - 1)
-        if fend is not None and fend != end:
-            conditions.append(("FLAG", "form extent is :%d-%d, cited :%d-%d"
-                               % (start, fend, start, end)))
+        # v1.3 multi-form extent union check: compute the extents of ALL
+        # top-level forms opened within the cited range (lines start..end);
+        # FLAG iff the maximum extent differs from the cited end line.
+        # Trigger condition unchanged (the cited start line opens a
+        # top-level form), so mid-form starts gain no new flags.
+        extents = []
+        for idx in range(start - 1, end):
+            if module.opens_form(lines[idx]):
+                fend = module.form_extent(lines, idx)
+                if fend is not None:
+                    extents.append(fend)
+        if extents:
+            fmax = max(extents)
+            if fmax != end:
+                conditions.append(("FLAG", "max form extent in cited range is :%d, cited :%d-%d"
+                                   % (fmax, start, end)))
     if conditions:
         entry["status"] = min(conditions,
                               key=lambda c: _STATUS_PRECEDENCE.index(c[0]))[0]
@@ -371,39 +386,80 @@ def _pass_d_line(line, artifact_arg, repo_root, files, add):
     return suppressed
 
 
-def _pass_e_line(line, cites, repo_root, files, add):
-    """Pass E (design v3 §1): double-quoted multi-word spans on lines with
-    >=1 pass-A citation, attributed to the last CITE_RE match on the line;
-    whitespace-normalized exact substring of the last segment's range (if
-    range, i.e. end>start) else whole file. Missing/unreadable attributed
-    file → no E entry for that line. Always advisory (via same-line)."""
-    if not cites:
-        return
-    last = cites[-1]
-    segs = SEG_RE.findall(last.group(2))
-    a, b = segs[-1]
-    start = int(a)
-    end = int(b) if b else start
-    full = _resolve(last.group(1), repo_root)
-    if os.path.isdir(full):
-        return
-    lines, err = files.lines_of(full)
-    if err is not None:
-        return
-    n = len(lines)
-    if end > start:
-        lo = max(start - 1, 0)
-        hi = min(end, n)
-        content = "\n".join(lines[lo:hi])
-    else:
-        content = "\n".join(lines)
-    norm_content = " ".join(content.split())
-    for m in DQUOTE_RE.finditer(line):
-        span = m.group(1)
-        if len(span.split()) < 2:
+def _pass_e_paragraph_map(L, in_fence):
+    """v1.3: paragraph map. A paragraph is a maximal run of non-blank lines
+    outside fences (blank lines and fence lines break runs). Returns the
+    paragraph id per line index; None for blank, fenced, and fence lines."""
+    para = [None] * len(L)
+    pid = -1
+    in_run = False
+    for idx, line in enumerate(L):
+        if in_fence[idx] or line.strip() == "":
+            in_run = False
+            continue
+        if not in_run:
+            pid += 1
+            in_run = True
+        para[idx] = pid
+    return para
+
+
+def _pass_e(L, in_fence, line_cites, repo_root_arg, files, add):
+    """Pass E (v1.3 paragraph/fence bounding): double-quoted multi-word spans
+    extracted at paragraph granularity (v1.2's per-line DQUOTE_RE missed
+    quotes wrapping a line break). Quote pairing is sequential over the
+    outside-fence quote stream (fenced lines contribute no quotes, as in
+    v1.2). A span whose two endpoints lie in the same paragraph is checked
+    (whitespace-normalized substring of the cited content, as in v1.2); a
+    span crossing a paragraph boundary or a fence boundary is not checked
+    (disclosed in NOT_CHECKED). Attribution rule (v1.3): a checked span is
+    attributed to the last pass-A citation on the line where the span
+    STARTS; a span starting on a line with no pass-A citation is not
+    checked. Missing/unreadable attributed file -> no E entry (as v1.2).
+    Always advisory (via same-line)."""
+    para = _pass_e_paragraph_map(L, in_fence)
+    quotes = []
+    for idx, line in enumerate(L):
+        if in_fence[idx]:
+            continue
+        for col, c in enumerate(line):
+            if c == '"':
+                quotes.append((idx, col))
+    for k in range(0, len(quotes) - 1, 2):
+        (li, ci), (lj, cj) = quotes[k], quotes[k + 1]
+        if para[li] is None or para[li] != para[lj]:
+            continue  # crosses a paragraph or fence boundary -> not checked
+        if li == lj:
+            text = L[li][ci + 1:cj]
+        else:
+            parts = [L[li][ci + 1:]] + L[li + 1:lj] + [L[lj][:cj]]
+            text = "\n".join(parts)
+        if len(text.split()) < 2:
             continue  # single-token quote spans are not checked
-        entry = _new_entry("E", m.group(0), "same-line", full, start, end)
-        if " ".join(span.split()) not in norm_content:
+        cites = line_cites.get(li)
+        if not cites:
+            continue  # span starts on a line with no pass-A citation
+        last = cites[-1]
+        segs = SEG_RE.findall(last.group(2))
+        a, b = segs[-1]
+        start = int(a)
+        end = int(b) if b else start
+        full = _resolve(last.group(1), repo_root_arg)
+        if os.path.isdir(full):
+            continue
+        lines, err = files.lines_of(full)
+        if err is not None:
+            continue
+        n = len(lines)
+        if end > start:
+            lo = max(start - 1, 0)
+            hi = min(end, n)
+            cited = "\n".join(lines[lo:hi])
+        else:
+            cited = "\n".join(lines)
+        norm_content = " ".join(cited.split())
+        entry = _new_entry("E", '"' + text + '"', "same-line", full, start, end)
+        if " ".join(text.split()) not in norm_content:
             entry["status"] = "QUOTE_NOT_FOUND"
             entry["flags"] = ["quote not found in cited content"]
         add(entry)
@@ -466,32 +522,51 @@ def run_checks(content, artifact_arg, repo_root_arg):
         if accepted:
             line_cites[idx] = accepted
 
-    # Pass B: bare :N/:N-M + /-chains, attributed to the most recent
-    # existing-regular-file path mention (position-merged event stream over
-    # the fence-sanitized text; attribution existence rule: only mentions
-    # resolving to an existing regular file update attribution).
-    events = []
-    for m in PATH_RE.finditer(sanitized):
-        if not _guard_ok(sanitized, m.start(1)):
+    # Pass B (v1.3 clause-scoped attribution): bare :N/:N-M + /-chains,
+    # attributed only to a path mention inside the anchor's own clause —
+    # clause = the same line, delimited by the pass-D delimiter set (. ! ? ;
+    # except intra-number dots) computed on the path-masked line (pass-D
+    # steps 2-3). Path mentions outside the clause do not update attribution
+    # for that anchor; among in-clause mentions before the anchor, the most
+    # recent one resolving to an existing regular file attributes (v1.2
+    # existence rule retained); a bare anchor with no in-clause path mention
+    # emits no pass-B entry.
+    for line in san:
+        if not line:
             continue
-        events.append((m.start(), 0, m.group(1)))
-    for m in BARE_RE.finditer(sanitized):
-        events.append((m.start(), 1, m))
-    events.sort(key=lambda e: (e[0], e[1]))
-    last_path = None
-    for _pos, kind, val in events:
-        if kind == 0:
-            if os.path.isfile(_resolve(val, repo_root_arg)):
-                last_path = val
-        else:
-            if last_path is None:
+        chars = list(line)
+        path_spans = []
+        for m in PATH_RE.finditer(line):
+            if not _guard_ok(line, m.start(1)):
                 continue
-            segs = ":" + val.group(1) + val.group(2)
+            path_spans.append((m.start(1), m.end(1), m.group(1)))
+            for i in range(m.start(1), m.end(1)):
+                chars[i] = "x"
+        M = "".join(chars)
+        delims = [i for i, c in enumerate(M)
+                  if c in ".!?;" and not (c == "." and 0 < i < len(M) - 1
+                                          and M[i - 1] in "0123456789"
+                                          and M[i + 1] in "0123456789")]
+        for m in BARE_RE.finditer(line):
+            s, e = m.span()
+            before = [i for i in delims if i < s]
+            after = [i for i in delims if i >= e]
+            cs = (max(before) + 1) if before else 0
+            ce = min(after) if after else len(M)
+            attributed = None
+            for ps, pe, ptext in reversed(path_spans):
+                if ps >= cs and pe <= ce and ps < s:
+                    if os.path.isfile(_resolve(ptext, repo_root_arg)):
+                        attributed = ptext
+                        break
+            if attributed is None:
+                continue
+            segs = ":" + m.group(1) + m.group(2)
             for a, b in SEG_RE.findall(segs):
                 start = int(a)
                 end = int(b) if b else start
                 cite = ":%d%s" % (start, ("-%d" % end) if end != start else "")
-                add(_check_line_citation(last_path, start, end, "bare", "B",
+                add(_check_line_citation(attributed, start, end, "bare", "B",
                                          cite, repo_root_arg, files))
 
     # Pass C: line-count claims (path = N lines; optional backticks around
@@ -528,11 +603,8 @@ def run_checks(content, artifact_arg, repo_root_arg):
             continue
         suppressed += _pass_d_line(line, artifact_arg, repo_root_arg, files, add)
 
-    # Pass E: quote fidelity (per line outside fences).
-    for idx, line in enumerate(L):
-        if in_fence[idx]:
-            continue
-        _pass_e_line(line, line_cites.get(idx), repo_root_arg, files, add)
+    # Pass E (v1.3): quote fidelity at paragraph granularity (outside fences).
+    _pass_e(L, in_fence, line_cites, repo_root_arg, files, add)
 
     # Entry assembly + reconciled (via, status) classification table:
     # flagged iff status in _FLAGGED_STATUSES and via in _FLAGGED_VIAS;
