@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Collect-time review-receipt validator (CP13, TOOL_VERSION 1.0).
+"""Collect-time review-receipt validator (CP14, TOOL_VERSION 1.1).
 
 Usage:
     python3 <vibe-root>/skills/review/assets/validate_receipt.py <receipt.json> <slug> <vibe-root>
@@ -45,9 +45,10 @@ still apply), and writes one inform-only captain line.
 
 Stdout: exactly one machine-parseable line
     judge=<token> exit=<0|1|2> defects=<none|class;...|validator-error>
-from which the orchestrator writes the notes.md record (the record line itself
-is written by the orchestrator, not by this tool):
-    receipt-validation <slug>/<round-dir> judge=<token> exit=<0|1|2> defects=<none|class;...|validator-error>
+from which the orchestrator writes the round dir's RELAY-NOTE.md validation
+section (the record line itself is written by the orchestrator, not by this
+tool), one line per receipt inside the round dir's existing RELAY-NOTE:
+    validation judge=<token> exit=<0|1|2> defects=<none|class;...|validator-error>
 Fixed defects vocabulary: parse, schema-version, schema-fields,
 verdict-inconsistency, id-format, overlay-pin, style-cap, validator-error
 (exit=2 only; exit-2 lines never read defects=none). judge=<token> is derived
@@ -70,7 +71,8 @@ import re
 import sys
 
 TOOL = "validate_receipt"
-TOOL_VERSION = "1.0"
+# Changelog 1.1 (CP14): record home moves from per-run notes.md validation lines to the round dir's RELAY-NOTE.md validation section; no logic or check changes.
+TOOL_VERSION = "1.1"
 
 SCHEMA_VERSION = "review-v1.1"
 ARTIFACT_TYPES = frozenset({"design", "plan", "code", "prose", "claim"})
