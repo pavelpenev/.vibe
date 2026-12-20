@@ -11,6 +11,12 @@ enabled_plugins = [
     "herdr",
 ]
 enable_user_hints = false
+disable_selection_animation = true
+allowed_models = [
+    "mistral-5-0-flash",
+    "mistral-5-0-nano",
+    "deepseek-v4-1-flash-1017",
+]
 
 [utility_models]
 smart_approve = "mistral-5-0-nano"
@@ -61,3 +67,15 @@ args = [
     "--db",
     "/home/pav/.local/share/lific/lific.db",
 ]
+
+[[models]]
+auto_compact_threshold = 500000
+alias = "mistral-5-0-flash"
+
+[[models]]
+auto_compact_threshold = 500000
+alias = "mistral-5-0-nano"
+
+[[models]]
+auto_compact_threshold = 500000
+alias = "deepseek-v4-1-flash-1017"
