@@ -1,3 +1,5 @@
 display_name = "Orchestrator"
 description = "Default orchestrator agent: runs the custom system prompt from ~/.vibe/prompts/orchestrator.md and delegates work to subagents."
+active_model = "mistral-5-0-nano"
+thinking = "high"
 system_prompt_id = "orchestrator"

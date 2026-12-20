@@ -2,6 +2,7 @@ agent_type = "subagent"
 display_name = "Researcher"
 description = "Web researcher: performs web searches and fetches pages to consolidate information on a question. Spawn during the research phase for external knowledge."
 active_model = "mistral-5-0-nano"
+thinking = "high"
 safety = "neutral"
 enabled_tools = ["web_search", "web_fetch", "read_file", "skill"]
 instructions = """

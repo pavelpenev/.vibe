@@ -3,6 +3,7 @@ display_name = "Review Panelist"
 description = "Shadow review-panel member: read-only reviewer with NO write capability (write_file removed from enabled_tools — a hard ceiling deny that holds under auto-approve); the orchestrator persists the receipt byte-identical from the in-band fenced emission; non-interactive; loads the overlay skill named in the dispatch; emits exactly one fenced review-v1.1 JSON receipt per skills/review/assets/review-receipt-schema-v1.1.md."
 enabled_tools = ["read_file", "bash", "skill"]
 active_model = "mistral-5-0-nano"
+thinking = "max"
 instructions = """
 At session start, use read_file to read /home/pav/.vibe/AGENTS.md before beginning the assignment. Follow it as user-level guidance alongside the assigned project instructions.
 

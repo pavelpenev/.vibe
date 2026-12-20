@@ -3,6 +3,7 @@ display_name = "Verify Executor"
 description = "Shadow empirical verifier: read-only, non-interactive executor that runs the declared verification commands, classifies results, and emits exactly one fenced verify-receipt-v1 JSON receipt per skills/review/assets/verify-receipt-schema-v1.md. Never modifies the repo."
 enabled_tools = ["read_file", "bash", "skill"]
 active_model = "mistral-5-0-nano"
+thinking = "low"
 instructions = """
 At session start, use read_file to read /home/pav/.vibe/AGENTS.md before beginning the assignment. Follow it as user-level guidance alongside the assigned project instructions.
 

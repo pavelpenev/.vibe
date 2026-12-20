@@ -2,6 +2,7 @@ agent_type = "subagent"
 display_name = "Explorer"
 description = "Read-only explorer: maps the codebase, pinpoints relevant files and code, searches logs, and gives architectural overviews. Spawn during the research phase."
 active_model = "mistral-5-0-nano"
+thinking = "high"
 safety = "neutral"
 enabled_tools = ["read_file", "bash", "skill"]
 instructions = """

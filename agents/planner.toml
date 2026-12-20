@@ -2,6 +2,7 @@ agent_type = "subagent"
 display_name = "Planner"
 description = "Planner: takes an accepted design and produces a concrete, ordered, bounded implementation plan. Spawn in the planning phase. Read-only; the plan is its reply."
 active_model = "mistral-5-0-flash"
+thinking = "high"
 safety = "neutral"
 enabled_tools = ["read_file", "bash", "skill"]
 instructions = """

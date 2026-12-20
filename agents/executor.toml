@@ -2,6 +2,7 @@ agent_type = "subagent"
 display_name = "Executor"
 description = "Executor: implements one bounded work chunk from the plan, to completion, with self-verification. Spawn in the implementation phase."
 active_model = "mistral-5-0-nano"
+thinking = "high"
 safety = "neutral"
 bypass_tool_permissions = true
 enabled_tools = ["read_file", "write_file", "edit", "bash", "skill", "web_search", "web_fetch"]

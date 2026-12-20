@@ -3,6 +3,7 @@ display_name = "Advisor"
 description = "Advisor: answers specific questions, proposes solutions to problems, and gives second opinions. Spawn at any phase when a focused judgment is needed."
 safety = "neutral"
 active_model = "mistral-5-0-flash"
+thinking = "max"
 bypass_tool_permissions = true
 enabled_tools = ["read_file", "bash", "web_search", "web_fetch", "skill"]
 instructions = """
