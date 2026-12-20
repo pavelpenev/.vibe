@@ -63,6 +63,7 @@ The plan must define:
 - non-destructive rollback or inverse edits that preserve unrelated changes
 - explicit blockers, assumptions, and non-goals
 - escalation scope, per chunk: which tool or lint findings (named codes, e.g. common-lint CL numbers) trigger stop-and-escalate to the orchestrator and which the executor may resolve with disclosure in its handback; findings the plan does not list default to stop-and-escalate
+- model escalation marking: chunks that are intrinsically hard (novel algorithm, concurrency/ordering, broad file span) may be pre-marked ESCALATED with reason code INTRINSIC-HARD for the executor-escalation profile; all other chunks go to the default executor
 
 When planning ASDF/build work, distinguish an action that merely schedules a
 `COMPILE-OP` or dependency action from materialized output on disk. Record the

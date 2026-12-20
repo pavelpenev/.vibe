@@ -1,6 +1,7 @@
 agent_type = "subagent"
 display_name = "Designer"
 description = "Designer: takes research findings and a goal and proposes a high-level design. Spawn in the design phase. Read-only; the design is its reply."
+active_model = "mistral-5-0-flash"
 safety = "neutral"
 enabled_tools = ["read_file", "web_search", "web_fetch", "skill"]
 instructions = """

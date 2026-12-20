@@ -1,5 +1,5 @@
 theme = "solarized-dark"
-active_model = "mistral-5-0-flash"
+active_model = "mistral-5-0-nano"
 default_agent = "orchestrator"
 default_approval_policy = "auto-approve"
 disable_welcome_banner_animation = true
