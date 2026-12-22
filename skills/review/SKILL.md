@@ -489,6 +489,7 @@ quorum < 2 both **HOLD** for the captain — never ACCEPT.
 - **Exit 1 (any artifact flagged)** ⇒ no NNN allocation, no round-dir mkdir, no SESSION write, no REVIEW-DISPATCH line, no spawn — excepted: the mandated decision line, and the pre-check inline-artifact scratch persistence (gitignored `.scratch/citation-check/` mkdir + verbatim copy), which must happen before any check can run: fold that artifact's flagged entries verbatim into a fix brief to the phase's authoring agent (§8 step 5) and re-run this sub-step on the re-derived artifact(s); the round dispatches only when every artifact is exit-0 or adjudicated-clean (each overridden flag recorded in notes.md with its evidence, mirroring the rule-3 conflict-adjudication duty).
 - **Exit 2 (tool executed but errored)** ⇒ record via the decision line (uncomputable fields `-`), retry once; persistent exit 2 is genuine undecidability (§8 step 3). **Interpreter unavailable (the invocation fails to execute at all)** ⇒ record the exit=unavailable decision line (one per session), continue dispatches without the check for the rest of the session, and surface one inform-only captain line per session.
 - **Fix rounds** ⇒ the armed `n<NNN>-fix/` dir already exists from arm time, so an exit-1 run there means no re-review spawn and no REVIEW-DISPATCH line until every artifact is exit-0 or adjudicated-clean; flags persistent across fix briefs are churn input per §8 step 6 — no new escalation path.
+- **Citation-flag recurrence (CP20):** a flagged citation entry (artifact path, citation string, status) in the current dispatch's citation-check decision line is **recurrent** iff the same triple appears as flagged in the decision lines of **the two immediately preceding dispatches on the same slug S that ran the check** — current plus two preceding = **three consecutive dispatches**, the same threshold shape as the panel-finding population of `skills/review/SKILL.md §8 step 6`. Actual consequence of citation-flag recurrence: (a) recurrent citation flags are folded into the fix brief as **required fixes** (the `skills/review/SKILL.md §8 step 5` fix-brief clause); (b) they are recorded as **CHURN INPUT** to the `skills/review/SKILL.md §8 step 6` churn judgment per the persistent-flags clause above — citation flags are notes.md decision-line entries, not significant findings, so their persistence does **not** itself fire the off-loop re-derivation consequence.
 - **Scope guard** ⇒ a clean run is a necessary precondition for dispatch, never evidence of review-readiness: the checker verifies citation mechanics only — file existence, line bounds, range extents, heading anchors, quote fidelity — and is blind to whether a citation supports the claim built on it and to all semantic defects; flags are mechanical inputs to orchestrator adjudication, not verdicts.
 - **Output bans** ⇒ checker output never enters the project gate log (per the Synthesis path pin) (closed grammar) or any panel dispatch — the panel never sees it and remains free to file citation findings.
 **(0b) Loop-state guard — before (a), at every review-panel dispatch.** Refuse a review-panel dispatch on slug S (no NNN allocation, no mkdir, no SESSION write, no REVIEW-DISPATCH line, no spawn) iff ALL of: (1) S has >= 1 fresh gated round dir (`NNN >= SESSION` with a REVIEW-GATE line — the same session bound as §8 step 7 terminality); (2) **loop-closed**: the latest fresh gated round's line reads `verdict=ACCEPT` (any `armed=`), OR S has reached terminality per §8 step 7; (3) no exemption applies; (4) no override stands. **Exemptions (any one suffices):** (i) re-review into an already-armed `n<NNN>-fix/` dir (`armed=fix` on any prior gate line), whenever recorded — including arms predating this sub-step and its resolution-only form, since D1c confirmation must never be blocked; (ii) resolution-only dispatches (unchanged input per §3 rule 2 bypass) — they emit no gate line, arm nothing, and clear nothing per §7 step 3; (iii) verify-executor dispatches — out of scope, governed by §5 preconditions; (iv) the sanctioned recovery round named in §7 step 3 (fresh plain round for an `armed=fix`, delta, or standing-blocker block). **Override — ONE condition:** a notes.md `captain-direction` line naming S with `kind=further-round-directed` standing in the current session (recorded after S's SESSION marker write); it authorizes further dispatches on S for the remainder of the session and must be re-recorded each session; when the dispatch exceeds a fix-round budget or cap, that line's `detail=` **must** carry `revisit=<condition>`. **Record vehicle:** one notes.md loop-decision line (per §8 step 3) recording `decision=refused`, the guard state, the latest gated round dir, and the exemption or override claimed; plus one captain surface line (inform, not ask). **Nothing is appended to the project gate log** — REVIEW-HOLD grammar is not used (its `reason=` enum is closed at `<missing-dir>`).
@@ -690,13 +691,17 @@ per step 3 — never silently.
    that judgment (one line plus notes.md record). Otherwise judgment resumes
    freely: no fixed option set, no persistent stop, no captain decision required. **Note (CP14):** with terminal rounds (§8 step 7), the stop-and-think at 2 session fix-rounds fires at the mainline boundary — the first fix round is not itself terminal and may arm a second (terminal) fix round; a 3rd or later fix round requires captain direction (recorded via a `captain-direction` line).
 
-   **Churn trigger (CP19):** each round's significant findings (population per §8 step 6, unchanged) carry a NEW-count — how many of them are NEW per rule-4 matching extended to blockers — recorded in the notes.md loop-decision line, **not** in the gate log (the gate-line grammar stays closed). The triggers below evaluate only at **≥4 significant findings** in the round; below the floor, the existing 2-fix-round stop-and-think above governs alone (small-N degeneration guard). **Trigger 1** — the first majority-NEW fix round (>50% of the round's significant findings NEW) at or above the floor makes this stop-and-think self-assessment **mandatory at that round** (it currently waits for 2 fix-rounds), recorded and surfaced as today. **Trigger 2** — two consecutive majority-NEW fix rounds (each at or above the floor) make off-loop re-derivation per §8 step 6 **mandatory, not judgment**. Backstop preserved: the existing 2-fix-round stop-and-think and the captain interjection at any line remain unchanged. The triggers **bind immediately**; the captain surface is **inform-only** — the captain can overrule at any line.
+   **Churn trigger (CP19):** each round's significant findings (population per §8 step 6, unchanged) carry a NEW-count — how many of them are NEW per rule-4 matching extended to blockers — recorded in the notes.md loop-decision line, **not** in the gate log (the gate-line grammar stays closed). The triggers below evaluate only at **≥4 significant findings** in the round; below the floor, the existing 2-fix-round stop-and-think above governs alone (small-N degeneration guard). **Trigger 1** — the first majority-NEW fix round (>50% of the round's significant findings NEW) at or above the floor makes this stop-and-think self-assessment **mandatory at that round** (it currently waits for 2 fix-rounds), recorded and surfaced as today. **Trigger 2** — two consecutive majority-NEW fix rounds (each at or above the floor) make off-loop re-derivation per §8 step 6 **mandatory, not judgment**. Backstop preserved: the existing 2-fix-round stop-and-think and the captain interjection at any line remain unchanged. The triggers **bind immediately**; the captain surface is **inform-only** — the captain can overrule at any line. **Recurrence note (CP20):** the significant findings and citation flags feeding this churn trigger carry recurrence status per the two-population, one-threshold clauses of `skills/review/SKILL.md §8 step 6` — the recurrence clauses are the fix-strategy layer, applied only after the gate and never changing whether a round arms.
 5. **Revision authorship.** Every artifact revision, in-loop or off-loop, is
    authored by the phase's authoring agent (planner for plan artifacts,
    designer for design artifacts, executor by default) via a fix brief naming
    the findings AND the interlinked invariants they cascade into (counts,
    citations, step numbering, verbatim quotes); the artifact is RE-DERIVED,
-   not patched. Every revised artifact re-enters review as a gated round
+   not patched. Every skill/asset reference in the fix brief carries the
+   **full-repo-relative-path** form (e.g. `skills/review/SKILL.md §N`,
+   `skills/review/assets/<file>`); a reference lacking the path prefix is
+   what the pre-dispatch citation checker flags as MISSING_FILE at repo
+   root. Every revised artifact re-enters review as a gated round
    (a full new-defect sweep, never resolution-only) before its phase can complete.
    Exception (captain-directed, cp19-edit-pass/n001): a delta consisting solely
    of verified mechanical polish (per the §5 polish verification class and its
@@ -721,6 +726,48 @@ per step 3 — never silently.
    stops re-issuing same-brief fix rounds and instead re-derives the
    artifact off-loop from the invariants the recurring findings cascade
    into (step 5), then re-enters a gated round. Firing conditions (a) and (b) are different and never read as contradictory: (a) is the existing **all-NEW** condition; (b) is a different, **weaker** condition — majority rather than all, evaluated over two consecutive fix rounds each at or above the floor; either one alone fires the off-loop re-derivation consequence.
+
+   **Recurrence clauses (CP20) — two populations, one threshold.** For slug
+   S, the *gated sequence* is the fresh gated round dirs of S (`NNN >=
+   SESSION`, carrying a REVIEW-GATE line; resolution-only and ungated dirs
+   invisible), ordered per `skills/review/SKILL.md §7 step 1`. A significant
+   finding F in the current round R is **recurrent** iff in **each of the two
+   gated rounds immediately preceding R** there exists a significant finding
+   whose corroboration key matches F's — key = (normalized path per
+   `skills/review/SKILL.md §3 rule 1`, `defect_class` enum-v1 literal, anchor
+   under the `skills/review/SKILL.md §3` step-3 tolerance with CP11
+   canonicalization for markdown section anchors); fewer than two preceding
+   gated rounds ⇒ not recurrent. Recurrence status of the round's significant
+   findings is churn judgment input to this step. **Citation-flag population:**
+   a flagged citation entry (artifact path, citation string, status) in the
+   current dispatch's citation-check decision line
+   (`skills/review/SKILL.md §4 step 1 sub-step (0a)`) is recurrent iff the
+   same triple appears as flagged in the decision lines of **the two
+   immediately preceding dispatches on S that ran the check** — current plus
+   two preceding = **three consecutive dispatches**, the same threshold shape
+   as the panel-finding population. **Actual consequence of citation-flag
+   recurrence:** (a) recurrent citation flags are folded into the fix brief as
+   **required fixes** (the `skills/review/SKILL.md §8 step 5` fix-brief
+   clause); (b) they are recorded as **CHURN INPUT** to this churn judgment per
+   the persistent-flags clause of
+   `skills/review/SKILL.md §4 step 1 sub-step (0a)` — citation flags are
+   notes.md decision-line entries, not significant findings, so their
+   persistence does **not** itself fire the off-loop re-derivation consequence
+   above. **Explicit precedence:** the arming-reform gate layer
+   (`skills/review/SKILL.md §3 rule 3`) has absolute precedence — verdicts,
+   corroboration, gate-line counts, and arming decisions are computed exactly
+   per `skills/review/SKILL.md §3` rules 1–4; recurrence is **not an input to
+   this layer**; the recurrence clauses are the **fix-strategy layer**,
+   applied only after the gate and never changing whether a round arms.
+   **Fix-strategy consequences (CP20):** (a) **recurrent arming-trigger
+   findings** — if an armed fix round's arming-trigger findings are recurrent
+   per the definition above, the fix is authored as
+   **mandatory off-loop re-derivation** per `skills/review/SKILL.md §8 step 6`
+   instead of a same-brief fix; the artifact still re-enters as a gated round
+   per `skills/review/SKILL.md §8 step 5`. This does not change whether a
+   round arms — it changes only how the fix is authored. (b) **recurrent
+   findings that did not arm** — surfaced once per round in one aggregate captain line
+   and noted in the loop-decision line.
 7. **Terminal rounds and accept-with-residuals (CP14).** Terminality is derived, not stored. A round on slug S in workspace W is *terminal* iff there exists a `-fix` round dir under `workspaces/<W>/review-receipts/<S>/` with `NNN >= SESSION` and NNN lower than this round's NNN whose REVIEW-GATE line in the project gate log (per the Synthesis path pin) reads `verdict=ACCEPT` or `verdict=NEEDS_WORK`. The lookup is the log line whose `target=<S>` and `round_dir` name that dir — on grammar-v2 lines additionally `ws=<W>`-matched; grammar-v1 lines carry no `ws=` and match on target+round_dir alone. A fix round that HOLDed or ESCALATEd does **not** confer terminality — no valid gate outcome existed. No marker file, no new state — computed from existing round dirs and log lines. Terminality is session-scoped (`NNN >= SESSION`, the same bound as receipt freshness): a loop persisting across sessions gets one fresh fix-round budget per session. The first fix round on a slug is not itself terminal (no lower-NNN `-fix` dir exists); it may arm one further fix round under the normal arming rules; that second fix round and every later round on the slug are terminal — so a slug converges in at most ~3 gated rounds per session (initial round, first fix round, terminal round).
 
    **No arming in terminal rounds — one blanket rule.** In a terminal round **no fix round is armed, for any trigger**: corroborated blocker (E4), uncorroborated blocker (D2), or NEW corroborated warning (delta rule). Every restated arming sentence in this skill carries the carve-out "unless the round is terminal (§8 step 7)": rule 3's arming clause, the absorbed uncorroborated-blocker arming sentence, rule 4's warning/delta arming, §4 step 4's restated arming, and D2's consequences (`confirmed` ⇒ arms; `inconclusive` ⇒ does not arm — standing blocker under §7 step 2a; in a terminal round `confirmed` and `inconclusive` both become `⇒ documented residual`; `refuted` still drops).
