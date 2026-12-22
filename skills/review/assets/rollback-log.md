@@ -35,3 +35,52 @@ Reverting **CP18** reverts every site the CP touches: the skill header CP number
 ## Reverting CP19
 
 Reverting CP19 reverts every site the CP touches, via the reverse-order `git revert` of every commit on branch `cp19` — first any V3 fix-round commits in reverse landing order, then S8 → S7 → … → S1 and O1 — run from a clean index with unrelated worktree changes stashed and restored afterwards (CP13 precedent); a conflict aborts the sequence, keeping the last good recovery point. Sites: `prompts/orchestrator.md` — A (Skills-section mandate + deviation clause with mechanical-read carve-out), D (Ticket close-out section), N5 (advisor-bullet log path), Minor (Dispatch-section "bounded, no gold-plating" boilerplate sentence); `skills/review/SKILL.md` — B (Synthesis path pin + reference sweep incl. the SKILL.md §2 item 4 receipt-path example, §4 step 1, §8 step 7), C (Constraints captain-direction truth sentence + kind-enum extension adding `branch-cleanup-authorized` and `gate-duplicate-resolved`), P (§5 polish-class definition + scope exclusion + verification paths + declared CP14 carve-out + declared CP17 amendment; §7 step 2, §7 step 3, §7 closing records-read paragraph, §8 step 1 exemption cascade; CP18 permit-record citation extension), G (§7 step 2 duplicate-line disposition sentence + §7 closing records-read paragraph), E (§5 batching sentence + deviation clause, kind `verify-per-command-spawn`), N1 (anchor conversions + standing no-line-numbers rule), N2 (frontmatter description), N3 (§6 pointer), churn trigger (§8 steps 4/6 firing-condition amendment). Label-to-commit mapping: A/D/N5/Minor = O1; N2/N3 = S1; N1 = S2; B = S3; C = S4; E = S5; P = S6; G = S7; churn trigger = S8 (header CP-number bump rides with S8). V3 fix-round sites (cp19-edit-pass n001 fix list 1–12, carried by the fix-round commits reverted first in reverse landing order): fix 1 → orchestrator.md # Ticket close-out items 3–4 (label D); fix 2 → this asset's Reverting CP19 annotation duty; fix 3 → Constraints captain-direction kind enum (label C); fixes 4 and 12 (§7 step 2 surface frequency) → label G (§7 step 3 block reason, §8 step 1 completion test, §7 step 2 disposition sentence); fixes 5, 6, 8 → label P (§5 Declared CP17 amendment, §5 CP14 mandate qualification, §7 step 2 / §7 step 3 / §8 step 1 polish-exemption eligibility, §8 step 5 carve-out, §8 step 1 scope note); fix 7 → label E (§5 batching cap wording); fix 9 → label N2 (Harness-rules char-count bullet); fix 10 → §3 State exception-list enumeration (polish-check and gate-duplicate record kinds); fix 11 → label N1 (historical-citation carve-out beside the no-line-numbers standing rule); fix 12 (remaining) → churn trigger (§8 steps 4/6 'fix round' population and step 6 sentence split) and orchestrator.md # Skills deviation line (label A); plus the header CP number reverting CP19→CP18 and deletion of this asset itself on revert. Restore-then-delete ordering: §6's body is restored from this asset into SKILL.md first (or recovered from git history) — never delete the asset before restore; reverting S1's commit restores §6's body and deletes this asset; reverting S8's commit reverts the title CP19→CP18. Annotation duty: at revert time write `revert <slug>/<round-dir> CP19 sha=<sha>` to `workspaces/<project>/notes.md` (round-dir segment `session` when no round dir exists; the final revert commit sha, written only after the full sequence verifies); all historical records — notes.md lines, REVIEW-DISPATCH/REVIEW-GATE/REVIEW-HOLD lines, receipts, round dirs — remain as-emitted (`workspaces/` is gitignored); no data migration on revert.
+
+## CP20 fix package rollback entries (base bound 632d3f98)
+
+Count identity (pinned): one rollback-log entry per package change-point commit. Chunks A–H each produce exactly one commit => 8 entries ↔ 8 change-point commits (base bound `632d3f98`). Chunk I's own commit (the 9th package commit) amends only `skills/review/assets/rollback-log.md` and is covered by the standing convention: revert = remove the added entries (this section); no separate entry.
+
+Restore ordering (applies to all CP20 reverts): reverse landing order H→G→F→E→D→C→B-mandate→A, one revert commit per chunk, orchestrator-created; the `skills/review/SKILL.md` body is restored before any asset removal (mirroring the header note above). Already-persisted receipts, gate lines, and notes.md records are never rewritten (as-emitted invariant); rollback affects only future dispatches.
+
+Commit duty: orchestrator-serialized per plan R1 — branch `main` (plan R1's "cp19" is superseded by orchestrator adjudication: cp19 is already merged; commits land on `main`), message convention `cp20: chunk <X> — <summary>`, path-scoped staging (`git add -- <chunk's exact paths>`).
+
+### CP20/A sha=d4b7171fcf7a2db89355128bc9fb0b41b6ab1d96
+Files: `skills/review/assets/persist_receipt.py`, `skills/review/assets/record.py`, `skills/review/assets/gate_log.py` (all new).
+Inverse edit: delete the three new files (nothing pre-existing lost).
+Restore order: position 8 of 8 (last; after the B-mandate rollback).
+
+### CP20/B sha=5f45886366c3dae264c62e33077016a4550f4f37
+Files: `skills/review/assets/verify-receipt-schema-v2.md` (new).
+Inverse edit: mandate-only rollback — the v2 mandate (the `skills/review/SKILL.md` §5 pin, the validator verify-mode invocation, the dispatch-prompt git commands) is removed by the inverse clause edits of Chunks C/H; the asset itself is NEVER deleted on revert — unconditional keep-asset rule (asset never deleted on revert; no zero-receipt exception anywhere), so the asset stays frozen and resolvable and already-emitted v2 receipts remain valid.
+Residual ds:F12 (orchestrator-adjudicated): the design section 8 rollback removal clause (`workspaces/vibe/review-artifacts/fixpkg-design.md` §8: "the v2 schema asset is simply removed") is SUPERSEDED by the captain-sanctioned unconditional keep-asset rule (captain residual-accept `fixpkg-design/n003-fix` carried-to=fixpkg-plan, `workspaces/vibe/notes.md`); see the orchestrator-recorded notes.md adjudication line for ds:F12 recording this supersession.
+Restore order: position 7 of 8 (B-mandate only; the asset file itself is never removed).
+
+### CP20/C sha=9d8dfb5eebed14aeb0f861dc8f76c4467250062a
+Files: `skills/review/assets/validate_receipt.py` (modified; verify mode v1+v2 added).
+Inverse edit: revert `skills/review/assets/validate_receipt.py` to its pre-chunk version (git revert of this commit; the pre-chunk version preserves review-mode checks 1–7 semantics).
+Restore order: position 6 of 8.
+
+### CP20/D sha=39c3711bccb3e35ad50df7e893646ff670740062
+Files: `AGENTS.md` (appended sections: Record integrity, Skill loading, Degraded mode; existing long-running-commands policy untouched).
+Inverse edit: delete the appended block, restoring the pre-chunk file (append-only inverse).
+Restore order: position 5 of 8.
+
+### CP20/E sha=a8847f7e0772fb1b2e342878a67f2591a3d38dd1
+Files: `skills/review/SKILL.md` (helper mandate + record grammar clause group: §2, §3 rule 1, §3 State enum, §4 step 2, Synthesis, Constraints).
+Inverse edit: git revert of this chunk's commit.
+Restore order: position 4 of 8 (after H, G, F reverts).
+
+### CP20/F sha=7f51a54d9b7921e39659f568b2196b3acbcfc695
+Files: `skills/review/SKILL.md` (arming reform + loop-state guard sub-step (0b) clause group: §3 rule 3, §4 step 1 (0b), §4 steps 3–4).
+Inverse edit: git revert of this chunk's commit.
+Restore order: position 3 of 8 (after H, G reverts; before E).
+
+### CP20/G sha=7230c040a5a16344822f5147449452ebea36e246
+Files: `skills/review/SKILL.md` (recurrence clauses: §8 steps 4/6, §4 step 1 sub-step (0a), §8 step 5 fix-brief clause).
+Inverse edit: git revert of this chunk's commit.
+Restore order: position 2 of 8 (after H revert; before F).
+
+### CP20/H sha=51a01ef66020d7cf771239198c515eb1a02e539a
+Files: `skills/review/SKILL.md` (verify-round integrity + standing-blocker surface clause group: §5, §3 State enum, §7 step 3).
+Inverse edit: git revert of this chunk's commit (first revert of the sequence). The v2 schema asset is retained frozen under the unconditional keep-asset rule (see CP20/B).
+Restore order: position 1 of 8 (first).
