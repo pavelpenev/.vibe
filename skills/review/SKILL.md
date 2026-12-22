@@ -537,6 +537,8 @@ a command was actually observed by the verify-executor.
 
 **Verify-executor mandate (CP14).** Inline (orchestrator-run) verification is forbidden for anything feeding a merge permit (§7), the phase-completion test (§8 step 1), gate input, or a fix-brief claim — verify-executor is mandatory, no exceptions. Briefs claiming verification must cite the verify-receipt-v1 path; an unverifiable claim is recorded as a deviation line in notes.md.
 
+**Verification batching mandate (CP19).** The batching unit is one chunk: one verify-executor dispatch covers one chunk's full declared command list, and a declared list above the cap is dispatched as a sequence of chunk-scoped batched dispatches (each covering a subset of the same chunk's list), each emitting exactly one verify-receipt-v1 — one dispatch per individual command is the protocol deviation, recorded as `deviation <slug>/<round-dir> kind=verify-per-command-spawn detail=<chunk>` plus one captain surface line. Mitigations (unchanged): the verify-receipt-v1 schema already batches — `commands[]`, `execution_order`, `log_path` give per-command attribution, so attribution survives batching; hard cap of 20 commands per receipt; a REFUTED/PARTIAL verdict identifies the failing command via `execution_order`.
+
 **Committed-HEAD verification (CP17).** Verification commands feeding a merge permit (§7) or the phase-completion test (§8 step 1) must run at the committed HEAD with a clean working tree for the target paths, and the verify-receipt-v1 must record the `git.head` the commands ran at; receipts recorded at a parent HEAD on a dirty tree are REFUTED evidence for the permit (FELIS-135 r1 lesson, 2026-12-20).
 
 ## 6. Rollback
