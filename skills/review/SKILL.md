@@ -224,7 +224,7 @@ Finding-id norm: each finding's own id is F<N> — a per-receipt sequence (F1, F
    final message; the **orchestrator** extracts that fenced JSON and persists
    it byte-identical to the dispatched receipt path:
    `<vibe-root>/workspaces/<project>/review-receipts/<target-slug>/n<NNN>/reviewer-<judge>.json`
-   (absolute path, e.g. `<vibe-root>/workspaces/vibe/review-receipts/<target-slug>/n<NNN>/{reviewer-ds,reviewer-m5f,reviewer-nano}.json`).
+   (absolute path, e.g. `<vibe-root>/workspaces/<project>/review-receipts/<target-slug>/n<NNN>/{reviewer-ds,reviewer-m5f,reviewer-nano}.json`).
    The destination covers both `n<NNN>/` and `n<NNN>-fix/` — `-fix` dirs hold
    the re-review receipts of the fix round they belong to; the receipt path is
    `reviewer-<judge>.json` in `n<NNN>/` or `n<NNN>-fix/` only. Fix-round
@@ -466,20 +466,20 @@ quorum < 2 both **HOLD** for the captain — never ACCEPT.
    accept-with-documented-residual standing in notes.md); if it fails: no
    NNN allocation, no mkdir, no SESSION write, no REVIEW-DISPATCH line, no
    spawn — surface one protocol-violation line to the captain (§8 step 2); the
-   refusal appends nothing to review-gate.log.
+   refusal appends nothing to the project gate log (per the Synthesis path pin).
 **(0a) Pre-dispatch citation check — markdown artifacts, before any NNN allocation.** The round's target paths are the orchestrator's dispatch-brief target list for this round — the same list sub-step (d) records in the notes.md dispatch record; no pre-(a) persistent record is read or created. If that list includes one or more markdown artifacts (artifact types `design`, `plan`, `prose`; `code` and `claim` rounds skip this sub-step), the orchestrator runs, before (a), one invocation per markdown artifact, in dispatch-brief target order: `python3 <vibe-root>/skills/review/assets/check_citations.py <artifact.md> <repo-root>` (orchestrator-run; `<repo-root>` is the reviewed project's root; absolute and `~`-prefixed citations resolve as-is / expanded). This sub-step runs at every dispatch whose target list includes a markdown artifact, first round and resolution-only dispatches included. An artifact that exists only inline is first persisted verbatim to `<vibe-root>/workspaces/<project>/.scratch/citation-check/<target-slug>-<i>.md` (i = the artifact's index in dispatch-brief target order; gitignored derived scratch, overwritten per run, read by no gate rule) and that file is checked. Every run with exit ≠ 0 appends exactly one notes.md citation-check decision line per artifact (one per session for exit=unavailable); exit-0 runs append no line. Grammar (unchanged): `citation-check artifact=<path|-> sha256=<h|-> exit=<0|1|2|unavailable> flagged=<n|-> advisory=<n|-> suppressed=<n|-> flagged_list=<cite:status;...|-> advisory_list=<cite:status;...|-> [reason=<text>]` (<h> = sha256 of the checked artifact's bytes; exit 0/1: all fields computed; exit 2: fields that could not be computed are `-`, reason=<error class>; exit=unavailable: artifact=- sha256=- all counts and lists `-`, reason=interpreter-unavailable); these decision lines are an enumerated notes.md record kind (§3 State).
 - **Exit 0 (every artifact clean)** ⇒ proceed to (a). The round is dispatchable iff every artifact's run is exit 0 or adjudicated-clean.
 - **Exit 1 (any artifact flagged)** ⇒ no NNN allocation, no round-dir mkdir, no SESSION write, no REVIEW-DISPATCH line, no spawn — excepted: the mandated decision line, and the pre-check inline-artifact scratch persistence (gitignored `.scratch/citation-check/` mkdir + verbatim copy), which must happen before any check can run: fold that artifact's flagged entries verbatim into a fix brief to the phase's authoring agent (§8 step 5) and re-run this sub-step on the re-derived artifact(s); the round dispatches only when every artifact is exit-0 or adjudicated-clean (each overridden flag recorded in notes.md with its evidence, mirroring the rule-3 conflict-adjudication duty).
 - **Exit 2 (tool executed but errored)** ⇒ record via the decision line (uncomputable fields `-`), retry once; persistent exit 2 is genuine undecidability (§8 step 3). **Interpreter unavailable (the invocation fails to execute at all)** ⇒ record the exit=unavailable decision line (one per session), continue dispatches without the check for the rest of the session, and surface one inform-only captain line per session.
 - **Fix rounds** ⇒ the armed `n<NNN>-fix/` dir already exists from arm time, so an exit-1 run there means no re-review spawn and no REVIEW-DISPATCH line until every artifact is exit-0 or adjudicated-clean; flags persistent across fix briefs are churn input per §8 step 6 — no new escalation path.
 - **Scope guard** ⇒ a clean run is a necessary precondition for dispatch, never evidence of review-readiness: the checker verifies citation mechanics only — file existence, line bounds, range extents, heading anchors, quote fidelity — and is blind to whether a citation supports the claim built on it and to all semantic defects; flags are mechanical inputs to orchestrator adjudication, not verdicts.
-- **Output bans** ⇒ checker output never enters review-gate.log (closed grammar) or any panel dispatch — the panel never sees it and remains free to file citation findings.
+- **Output bans** ⇒ checker output never enters the project gate log (per the Synthesis path pin) (closed grammar) or any panel dispatch — the panel never sees it and remains free to file citation findings.
    (a) allocate the
    next NNN per the State paragraph in section 3; (b) `mkdir -p` the round
    dir — `n<NNN>/` for a review round, `n<NNN>-fix/` for a fix round (the
    `-fix` dir is created AT ARM TIME); (c) verify the dir exists by listing
    it (`ls` / `test -d` / `find` on the round-dir path) — only then (d)
-   append this dispatch's REVIEW-DISPATCH line to the gate log (one line
+   append this dispatch's REVIEW-DISPATCH line to the project gate log (per the Synthesis path pin) (one line
    per dispatch, appended BEFORE the spawn it describes) and
    record the dispatch line in notes.md per §8 step 1 (dispatch HEAD,
    content fingerprint, target paths) — and only then
@@ -664,7 +664,7 @@ per step 3 — never silently.
    stops re-issuing same-brief fix rounds and instead re-derives the
    artifact off-loop from the invariants the recurring findings cascade
    into (step 5), then re-enters a gated round.
-7. **Terminal rounds and accept-with-residuals (CP14).** Terminality is derived, not stored. A round on slug S in workspace W is *terminal* iff there exists a `-fix` round dir under `workspaces/<W>/review-receipts/<S>/` with `NNN >= SESSION` and NNN lower than this round's NNN whose REVIEW-GATE line in `review-gate.log` reads `verdict=ACCEPT` or `verdict=NEEDS_WORK`. The lookup is the log line whose `target=<S>` and `round_dir` name that dir — on grammar-v2 lines additionally `ws=<W>`-matched; grammar-v1 lines carry no `ws=` and match on target+round_dir alone. A fix round that HOLDed or ESCALATEd does **not** confer terminality — no valid gate outcome existed. No marker file, no new state — computed from existing round dirs and log lines. Terminality is session-scoped (`NNN >= SESSION`, the same bound as receipt freshness): a loop persisting across sessions gets one fresh fix-round budget per session. The first fix round on a slug is not itself terminal (no lower-NNN `-fix` dir exists); it may arm one further fix round under the normal arming rules; that second fix round and every later round on the slug are terminal — so a slug converges in at most ~3 gated rounds per session (initial round, first fix round, terminal round).
+7. **Terminal rounds and accept-with-residuals (CP14).** Terminality is derived, not stored. A round on slug S in workspace W is *terminal* iff there exists a `-fix` round dir under `workspaces/<W>/review-receipts/<S>/` with `NNN >= SESSION` and NNN lower than this round's NNN whose REVIEW-GATE line in the project gate log (per the Synthesis path pin) reads `verdict=ACCEPT` or `verdict=NEEDS_WORK`. The lookup is the log line whose `target=<S>` and `round_dir` name that dir — on grammar-v2 lines additionally `ws=<W>`-matched; grammar-v1 lines carry no `ws=` and match on target+round_dir alone. A fix round that HOLDed or ESCALATEd does **not** confer terminality — no valid gate outcome existed. No marker file, no new state — computed from existing round dirs and log lines. Terminality is session-scoped (`NNN >= SESSION`, the same bound as receipt freshness): a loop persisting across sessions gets one fresh fix-round budget per session. The first fix round on a slug is not itself terminal (no lower-NNN `-fix` dir exists); it may arm one further fix round under the normal arming rules; that second fix round and every later round on the slug are terminal — so a slug converges in at most ~3 gated rounds per session (initial round, first fix round, terminal round).
 
    **No arming in terminal rounds — one blanket rule.** In a terminal round **no fix round is armed, for any trigger**: corroborated blocker (E4), uncorroborated blocker (D2), or NEW corroborated warning (delta rule). Every restated arming sentence in this skill carries the carve-out "unless the round is terminal (§8 step 7)": rule 3's arming clause, the absorbed uncorroborated-blocker arming sentence, rule 4's warning/delta arming, §4 step 4's restated arming, and D2's consequences (`confirmed` ⇒ arms and `inconclusive` ⇒ arms both become `⇒ documented residual` in a terminal round; `refuted` still drops).
 
@@ -695,9 +695,14 @@ After each gate, return one convergence view:
 - whether another round is warranted, per the orchestrator's loop judgment (§8 step 3)
 
 In addition, the orchestrator appends the following fixed-format lines to
-`workspaces/vibe/review-gate.log` (session-scoped, orchestrator-appended
-only — `logs/vibe.log` is a runtime warning log and is never grepped or
-edited for this):
+the project gate log (session-scoped, orchestrator-appended only —
+`logs/vibe.log` is a runtime warning log and is never grepped or edited
+for this). **Synthesis path pin — the single normative path pin for this
+skill:** the gate log lives at `workspaces/<project>/review-gate.log`,
+where `<project>` is parsed from the round-dir path per `parse_project`
+(the last `workspaces/<project>/review-receipts/` segment, the same rule
+`validate_receipt.py` uses), never by globbing; unparseable ⇒
+`ws=unknown` + one deviation line (existing clause unchanged).
 
 - `REVIEW-DISPATCH` — one per dispatch, every dispatch emits exactly one:
   `REVIEW-DISPATCH: target=<slug> ws=<ws> round_dir=<nNNN[-fix]> phase=<sweep|re-review|resolution-only> core=REVIEW-CORE-v1.4 classes=defect-classes-v1 overlay=<name> dir_precreated=true`
