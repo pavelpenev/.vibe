@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
-"""Collect-time review-receipt validator (CP14, TOOL_VERSION 1.1).
+"""Collect-time review-receipt validator (CP14; TOOL_VERSION 1.2).
 
-Usage:
+Two modes:
+
+  Review mode (unchanged since TOOL_VERSION 1.1; checks 1-7 byte-compatible):
     python3 <vibe-root>/skills/review/assets/validate_receipt.py <receipt.json> <slug> <vibe-root>
+
+  Verify mode (new in TOOL_VERSION 1.2, CP20 chunk C):
+    python3 <vibe-root>/skills/review/assets/validate_receipt.py --verify <receipt.json> <slug> <vibe-root>
 
 Invoked by the orchestrator at collect time, only on receipts whose round's
 earliest notes.md dispatch record carries cp=<CP13> or later (applicability is
@@ -56,13 +61,65 @@ from the receipt's reviewer field (a leading "reviewer-" prefix is stripped),
 falling back to the receipt filename (reviewer-<token>.json), else "unknown".
 Diagnostics go to stderr.
 
+Verify mode (--verify) contract (TOOL_VERSION 1.2):
+
+  Validates one empirical verification receipt against the frozen schema
+  assets skills/review/assets/verify-receipt-schema-v1.md and
+  skills/review/assets/verify-receipt-schema-v2.md (dual-version consumer).
+
+  Version detection is BY FIELDS, NEVER a schema_version literal: presence
+  of the top-level `git` key identifies a v2 receipt (v2 rules apply: the
+  git object with git.head string and git.tree enum clean|dirty is
+  required); absence identifies a v1 receipt. No schema_version field is
+  defined, required, or checked in verify mode — a review-v1.1 receipt fed
+  to --verify therefore fails the v1 field checks with exit 1
+  defects=schema-fields (mode/version mismatch).
+
+  <slug> and <vibe-root> are accepted for interface symmetry with review
+  mode; verify-mode checks do not consult them (the verify schema assets
+  carry no round-dir or overlay-pin-block references).
+
+  Checks (in order; the first failing check determines the exit-1 defect
+  token):
+    1  strict UTF-8 decode + JSON parse                exit 1  defects=parse
+    2  schema fields — top-level required fields + types (target, commands,
+       claims, execution_order, verdict), command-object required fields,
+       claim-object required fields per the asset tables (full object-table
+       depth), and, for v2, the git object      exit 1  defects=schema-fields
+    3  top-level verdict enum {CONFIRMED, REFUTED, PARTIAL}
+                                                exit 1  defects=verdict-enum
+    4  execution_order completeness vs commands[].label (multiset equality:
+       every label exactly once, no extras) exit 1  defects=execution-order
+
+  Exit codes: 0 = valid (defects=none); 1 = schema/validation defect
+  (defects token from {parse, schema-fields, verdict-enum, execution-order});
+  2 = usage/IO error (defects=usage: wrong argument count, receipt
+  missing/unreadable, or unexpected exception).
+
+  Verify-mode defects vocabulary: parse, schema-fields, verdict-enum,
+  execution-order, usage (exit 2 only). This vocabulary is separate from,
+  and does not alter, the review-mode vocabulary above.
+
+  Stdout: the same single machine-parseable line format as review mode,
+  judge=<token> exit=<0|1|2> defects=<...>. Verify receipts carry no
+  reviewer field, so judge=<token> is "unknown" unless a reviewer field or
+  a reviewer-<token>.json filename is present. Diagnostics go to stderr.
+
+  CP14 boundary / known limitation: verify mode is a tool-robustness
+  validator. It does NOT evaluate the live-protocol freshness condition
+  (round NNN >= SESSION); historical receipts fed to it are regression
+  inputs only — never live-validator input, never protocol validation.
+
 Normative homes (lockstep): frozen schema asset review-receipt-schema-v1.1.md
 (checks 1-3, 7, and check 4's forward direction — its Constraints state only
 "Any blocking: true finding forces verdict: NEEDS_WORK"), REVIEW-CORE v1.4
 rule 10 in the review-core asset (check 4's reverse direction — "NEEDS_WORK is
 reserved for >=1 blocking finding"), the §2 fenced pin block (check 6), the §2
-id-format norm (check 5). TOOL_VERSION rides receipt-schema bumps, pin-block /
-id-norm changes, and REVIEW-CORE changes that alter any declared check.
+id-format norm (check 5). Verify mode normative homes (lockstep): frozen
+assets verify-receipt-schema-v1.md and verify-receipt-schema-v2.md (the v2
+asset is mandate-revertible but never deleted on revert). TOOL_VERSION rides
+receipt-schema bumps, pin-block / id-norm changes, and REVIEW-CORE changes
+that alter any declared check.
 """
 
 import json
@@ -72,7 +129,11 @@ import sys
 
 TOOL = "validate_receipt"
 # Changelog 1.1 (CP14): record home moves from per-run notes.md validation lines to the round dir's RELAY-NOTE.md validation section; no logic or check changes.
-TOOL_VERSION = "1.1"
+# Changelog 1.2 (CP20 chunk C): add --verify mode validating verify-receipt v1/v2
+# receipts against the frozen verify schema assets; version detected by fields
+# (top-level git key presence), never a schema_version literal. Review mode
+# (checks 1-7) is byte-compatible and unchanged.
+TOOL_VERSION = "1.2"
 
 SCHEMA_VERSION = "review-v1.1"
 ARTIFACT_TYPES = frozenset({"design", "plan", "code", "prose", "claim"})
@@ -100,17 +161,19 @@ class PinBlockError(Exception):
 
 
 _JUDGE = "unknown"
+_MODE = "review"  # "review" (3-arg) or "verify" (--verify); selects the exit-2 token
 
 
 def emit(exit_code, defects):
     """Print the single machine-parseable result line and exit.
 
     defects is a list of defect-class tokens in check order (empty/None means
-    none). Exit 2 always reads defects=validator-error; exit-2 lines never
-    read defects=none (fixed vocabulary).
+    none). Exit 2 always reads a fixed token: "validator-error" in review
+    mode, "usage" in verify mode; exit-2 lines never read defects=none
+    (fixed vocabulary per mode).
     """
     if exit_code == 2:
-        dstr = "validator-error"
+        dstr = "validator-error" if _MODE == "review" else "usage"
     elif defects:
         dstr = ";".join(defects)
     else:
@@ -316,8 +379,175 @@ def id_format_ok(fid, own_token, rdirs, slug):
     return False
 
 
-def main(argv):
+# --- Verify mode (TOOL_VERSION 1.2) --------------------------------------
+# Normative homes: skills/review/assets/verify-receipt-schema-v1.md (frozen)
+# and skills/review/assets/verify-receipt-schema-v2.md (frozen; mandate
+# revertible, asset never deleted on revert). Both assets share the same
+# top-level fields and the same command-object / claim-object tables; v2
+# additionally requires the git object.
+
+VERIFY_VERDICTS = frozenset({"CONFIRMED", "REFUTED", "PARTIAL"})
+VERIFY_CLASSIFICATIONS = frozenset({"PASS", "FAIL", "TIMEOUT", "ERROR"})
+VERIFY_CLAIM_VERDICTS = frozenset({"CONFIRMED", "REFUTED"})
+VERIFY_TREE_STATES = frozenset({"clean", "dirty"})
+
+
+def _verify_check_top_level(doc, is_v2):
+    """Verify-mode check 2a: top-level required fields + types per the
+    resolved schema asset (v1 or v2). Returns an error string or None."""
+    if not isinstance(doc, dict):
+        return "top-level JSON value is not an object"
+    if not isinstance(doc.get("target"), str):
+        return "target missing or not a string"
+    if not isinstance(doc.get("commands"), list):
+        return "commands missing or not an array"
+    if not isinstance(doc.get("claims"), list):
+        return "claims missing or not an array"
+    eo = doc.get("execution_order")
+    if not (isinstance(eo, list)
+            and all(isinstance(x, str) for x in eo)):
+        return "execution_order missing or not an array of strings"
+    if "verdict" not in doc:
+        return "verdict missing"
+    if not isinstance(doc["verdict"], str):
+        return "verdict not a string"
+    if is_v2:
+        git = doc.get("git")
+        if not isinstance(git, dict):
+            return "git object missing or not an object"
+        if not isinstance(git.get("head"), str):
+            return "git.head missing or not a string"
+        if git.get("tree") not in VERIFY_TREE_STATES:
+            return "git.tree missing or not in {clean, dirty}"
+    return None
+
+
+def _verify_check_command_object(c, index):
+    """Verify-mode check 2b: per-command required fields/types per the
+    asset command-object table (identical in v1 and v2). Full object-table
+    depth: every listed field is required."""
+    if not isinstance(c, dict):
+        return "command %d is not an object" % index
+    for field in ("label", "command", "cwd", "log_excerpt", "log_path"):
+        if not isinstance(c.get(field), str):
+            return "command %d: %s missing or not a string" % (index, field)
+    if not _is_int(c.get("timeout_s")):
+        return "command %d: timeout_s missing or not an integer" % index
+    if "exit_status" not in c:
+        return "command %d: exit_status missing" % index
+    es = c["exit_status"]
+    if not (es is None or _is_int(es) or isinstance(es, str)):
+        return "command %d: exit_status not integer/string/null" % index
+    if c.get("classification") not in VERIFY_CLASSIFICATIONS:
+        return ("command %d: classification missing or not in "
+                "{PASS, FAIL, TIMEOUT, ERROR}" % index)
+    return None
+
+
+def _verify_check_claim_object(cl, index):
+    """Verify-mode check 2c: per-claim required fields/types per the asset
+    claim-object table (identical in v1 and v2). Full object-table depth."""
+    if not isinstance(cl, dict):
+        return "claim %d is not an object" % index
+    for field in ("claim", "evidence"):
+        if not isinstance(cl.get(field), str):
+            return "claim %d: %s missing or not a string" % (index, field)
+    if "verdict" not in cl:
+        return "claim %d: verdict missing" % index
+    if not isinstance(cl["verdict"], str):
+        return "claim %d: verdict not a string" % index
+    if cl["verdict"] not in VERIFY_CLAIM_VERDICTS:
+        return "claim %d: verdict not in {CONFIRMED, REFUTED}" % index
+    return None
+
+
+def verify_main(argv):
+    """Verify mode: validate one verify-receipt against the v1/v2 schema
+    assets. argv = [prog, "--verify", receipt.json, slug, vibe-root].
+
+    Version detection is by fields, never a schema_version literal: presence
+    of the top-level `git` key => v2 rules; absence => v1 rules.
+    """
     global _JUDGE
+    if len(argv) != 5:
+        sys.stderr.write(
+            "usage: python3 %s --verify <receipt.json> <slug> <vibe-root>\n"
+            % os.path.basename(argv[0] if argv else TOOL))
+        emit(2, None)
+
+    receipt_path = argv[2]
+    # argv[3] (slug) and argv[4] (vibe_root) are accepted for interface
+    # symmetry with review mode; verify-mode checks do not consult them.
+    _JUDGE = judge_token(None, receipt_path)
+
+    # Read-only: the receipt is opened "rb" only; nothing is written anywhere.
+    try:
+        with open(receipt_path, "rb") as fh:
+            raw = fh.read()
+    except OSError as e:
+        fail2("receipt missing/unreadable: %s" % e)
+
+    # Check 1 — strict UTF-8 decode + JSON parse.
+    try:
+        text = raw.decode("utf-8")  # strict
+    except UnicodeDecodeError as e:
+        note("verify check 1 (parse): receipt bytes are not valid UTF-8: %s"
+             % e)
+        emit(1, ["parse"])
+    try:
+        doc = json.loads(text)
+    except json.JSONDecodeError as e:
+        note("verify check 1 (parse): JSON parse failed: %s" % e)
+        emit(1, ["parse"])
+
+    if isinstance(doc, dict):
+        tok = judge_token(doc.get("reviewer"), receipt_path)
+        if tok != "unknown":
+            _JUDGE = tok
+
+    # Version detection BY FIELDS, never a schema_version literal.
+    is_v2 = isinstance(doc, dict) and "git" in doc
+
+    # Check 2 — schema fields, full object-table depth.
+    e = _verify_check_top_level(doc, is_v2)
+    if e is None:
+        for i, c in enumerate(doc["commands"]):
+            e = _verify_check_command_object(c, i)
+            if e:
+                break
+    if e is None:
+        for i, cl in enumerate(doc["claims"]):
+            e = _verify_check_claim_object(cl, i)
+            if e:
+                break
+    if e:
+        note("verify check 2 (schema-fields): %s" % e)
+        emit(1, ["schema-fields"])
+
+    # Check 3 — top-level verdict enum.
+    if doc["verdict"] not in VERIFY_VERDICTS:
+        note("verify check 3 (verdict-enum): verdict %r not in {CONFIRMED, "
+             "REFUTED, PARTIAL}" % (doc["verdict"],))
+        emit(1, ["verdict-enum"])
+
+    # Check 4 — execution_order completeness vs commands[].label
+    # (multiset equality: every label exactly once, no extras).
+    labels = [c["label"] for c in doc["commands"]]
+    if sorted(labels) != sorted(doc["execution_order"]):
+        note("verify check 4 (execution-order): execution_order %r does not "
+             "match commands labels %r" % (doc["execution_order"], labels))
+        emit(1, ["execution-order"])
+
+    emit(0, [])
+
+
+def main(argv):
+    global _MODE, _JUDGE
+    if len(argv) >= 2 and argv[1] == "--verify":
+        _MODE = "verify"
+        verify_main(argv)
+        return
+    _MODE = "review"
     if len(argv) != 4:
         sys.stderr.write(
             "usage: python3 %s <receipt.json> <slug> <vibe-root>\n"
