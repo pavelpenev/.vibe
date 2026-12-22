@@ -11,7 +11,7 @@ allowed-tools:
   - skill
 ---
 
-# Review — 3-model parallel review panel (CP18)
+# Review — 3-model parallel review panel (CP19)
 
 Review is an orchestrator procedure that expands the review steps of the system
 prompt (design review, plan review, per-chunk verification, final review). It
@@ -666,6 +666,8 @@ per step 3 — never silently.
    manufacturing findings), the orchestrator surfaces to the captain with
    that judgment (one line plus notes.md record). Otherwise judgment resumes
    freely: no fixed option set, no persistent stop, no captain decision required. **Note (CP14):** with terminal rounds (§8 step 7), the stop-and-think at 2 session fix-rounds fires at the mainline boundary — the first fix round is not itself terminal and may arm a second (terminal) fix round; a 3rd or later fix round requires captain direction (recorded via a `captain-direction` line).
+
+   **Churn trigger (CP19):** each round's significant findings (population per §8 step 6, unchanged) carry a NEW-count — how many of them are NEW per rule-4 matching extended to blockers — recorded in the notes.md loop-decision line, **not** in the gate log (the gate-line grammar stays closed). The triggers below evaluate only at **≥4 significant findings** in the round; below the floor, the existing 2-fix-round stop-and-think above governs alone (small-N degeneration guard). **Trigger 1** — the first majority-NEW fix round (>50% of the round's significant findings NEW) at or above the floor makes this stop-and-think self-assessment **mandatory at that round** (it currently waits for 2 fix-rounds), recorded and surfaced as today. **Trigger 2** — two consecutive majority-NEW rounds (each at or above the floor) make off-loop re-derivation per §8 step 6 **mandatory, not judgment**. Backstop preserved: the existing 2-fix-round stop-and-think and the captain interjection at any line remain unchanged. The triggers **bind immediately**; the captain surface is **inform-only** — the captain can overrule at any line.
 5. **Revision authorship.** Every artifact revision, in-loop or off-loop, is
    authored by the phase's authoring agent (planner for plan artifacts,
    designer for design artifacts, executor by default) via a fix brief naming
@@ -678,12 +680,12 @@ per step 3 — never silently.
 6. **Churn judgment input.** If each round's significant findings
    (corroborated or uncorroborated blockers, and
    warnings the orchestrator judges significant, stating the criterion in
-   the notes.md record) are NEW defects introduced by the revision itself
+   the notes.md record — population unchanged) are NEW defects introduced by the revision itself
    rather than survivors of prior rounds — NEW per rule-4 matching (which inherits the CP11 canonicalization),
-   extended to blockers — the orchestrator
+   extended to blockers — **firing condition (a), the existing all-NEW condition** — or, under **firing condition (b), the new two-consecutive-majority-NEW condition** of the §8 step 4 churn trigger (two consecutive rounds, each majority-NEW and each at or above the ≥4 significant-findings floor) — the orchestrator
    stops re-issuing same-brief fix rounds and instead re-derives the
    artifact off-loop from the invariants the recurring findings cascade
-   into (step 5), then re-enters a gated round.
+   into (step 5), then re-enters a gated round. Firing conditions (a) and (b) are different and never read as contradictory: (a) is the existing **all-NEW** condition; (b) is a different, **weaker** condition — majority rather than all (>50% NEW), evaluated over two consecutive rounds each at or above the floor; either one alone fires the off-loop re-derivation consequence.
 7. **Terminal rounds and accept-with-residuals (CP14).** Terminality is derived, not stored. A round on slug S in workspace W is *terminal* iff there exists a `-fix` round dir under `workspaces/<W>/review-receipts/<S>/` with `NNN >= SESSION` and NNN lower than this round's NNN whose REVIEW-GATE line in the project gate log (per the Synthesis path pin) reads `verdict=ACCEPT` or `verdict=NEEDS_WORK`. The lookup is the log line whose `target=<S>` and `round_dir` name that dir — on grammar-v2 lines additionally `ws=<W>`-matched; grammar-v1 lines carry no `ws=` and match on target+round_dir alone. A fix round that HOLDed or ESCALATEd does **not** confer terminality — no valid gate outcome existed. No marker file, no new state — computed from existing round dirs and log lines. Terminality is session-scoped (`NNN >= SESSION`, the same bound as receipt freshness): a loop persisting across sessions gets one fresh fix-round budget per session. The first fix round on a slug is not itself terminal (no lower-NNN `-fix` dir exists); it may arm one further fix round under the normal arming rules; that second fix round and every later round on the slug are terminal — so a slug converges in at most ~3 gated rounds per session (initial round, first fix round, terminal round).
 
    **No arming in terminal rounds — one blanket rule.** In a terminal round **no fix round is armed, for any trigger**: corroborated blocker (E4), uncorroborated blocker (D2), or NEW corroborated warning (delta rule). Every restated arming sentence in this skill carries the carve-out "unless the round is terminal (§8 step 7)": rule 3's arming clause, the absorbed uncorroborated-blocker arming sentence, rule 4's warning/delta arming, §4 step 4's restated arming, and D2's consequences (`confirmed` ⇒ arms and `inconclusive` ⇒ arms both become `⇒ documented residual` in a terminal round; `refuted` still drops).
