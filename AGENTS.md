@@ -53,11 +53,16 @@ treated-as-missing;
 apply unchanged — degraded mode changes the mechanism, never the provenance
 requirement;
 (c) notes.md lines, gate-log lines, and RELAY-NOTE persist lines alike are
-appended via shell append redirection (>> only; >, sed -i, in-place editors
-remain banned), with the gate-log path derived by applying parse_project
+appended via shell append redirection (>> only; >, echo, heredoc, sed -i,
+in-place editors remain banned), with the gate-log path derived by applying parse_project
 manually and the derived path recorded in the dispatch record;
 (d) hash fields: sha256=<h> is recorded when sha256sum exists; when no hash
-tool exists, a session line "no hash tool reason=interpreter-unavailable" is
+tool exists, a session line "no hash tool reason=hash-tool-unavailable" is
 recorded once and persist lines carry sha256=- with compare= carrying the
 integrity evidence; all other hash fields in records follow the same rule
 (computed when a tool exists, else - with reason — never recalled).
+
+Cross-reference: these degraded-mode mechanisms are the sanctioned
+interpreter-unavailable fallback for the review skill's Helper mandate
+(CP20) in `skills/review/SKILL.md` (Constraints); the byte-identical
+provenance requirement is unchanged (per (b) above).

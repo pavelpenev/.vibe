@@ -40,7 +40,7 @@ Reverting CP19 reverts every site the CP touches, via the reverse-order `git rev
 
 Count identity (pinned): one rollback-log entry per package change-point commit. Chunks A–H each produce exactly one commit => 8 entries ↔ 8 change-point commits (base bound `632d3f98`). Chunk I's own commit (the 9th package commit) amends only `skills/review/assets/rollback-log.md` and is covered by the standing convention: revert = remove the added entries (this section); no separate entry.
 
-Restore ordering (applies to all CP20 reverts): reverse landing order H→G→F→E→D→C→B-mandate→A, one revert commit per chunk, orchestrator-created; the `skills/review/SKILL.md` body is restored before any asset removal (mirroring the header note above). Already-persisted receipts, gate lines, and notes.md records are never rewritten (as-emitted invariant); rollback affects only future dispatches.
+Restore ordering (applies to all CP20 reverts): reverse landing order H→G→F→E→D→C→B-mandate→A, one revert commit per chunk, orchestrator-created; the `skills/review/SKILL.md` body is restored before any asset removal (mirroring the CP19 entry's restore-then-delete ordering above). Already-persisted receipts, gate lines, and notes.md records are never rewritten (as-emitted invariant); rollback affects only future dispatches.
 
 Commit duty: orchestrator-serialized per plan R1 — branch `main` (plan R1's "cp19" is superseded by orchestrator adjudication: cp19 is already merged; commits land on `main`), message convention `cp20: chunk <X> — <summary>`, path-scoped staging (`git add -- <chunk's exact paths>`).
 

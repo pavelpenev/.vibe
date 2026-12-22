@@ -3,7 +3,7 @@
 version: 2
 status: frozen — mandate revertible, asset never deleted on revert
 
-The empirical reviewer emits exactly one fenced JSON receipt per verification
+The verify-executor emits exactly one fenced JSON receipt per verification
 round conforming to this v2 schema.
 
 Version detection is by fields, never by a `schema_version` literal: the
@@ -42,7 +42,7 @@ and resolvable so already-emitted v2 receipts remain valid.
 | `command` | string | yes | the command as run |
 | `cwd` | string | yes | working directory |
 | `timeout_s` | integer | yes | timeout applied |
-| `exit_status` | integer \| string | yes | numeric exit code, or `null` when not applicable |
+| `exit_status` | integer \| string \| null | yes | numeric exit code, or `null` when not applicable |
 | `classification` | enum | yes | `PASS` \| `FAIL` \| `TIMEOUT` \| `ERROR` |
 | `log_excerpt` | string | yes | tail of output, <= 20 lines |
 | `log_path` | string | yes | path to the full log |
