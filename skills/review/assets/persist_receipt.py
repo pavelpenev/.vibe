@@ -90,7 +90,10 @@ def extract_fenced_block(data):
         raise ValueError("closing fence carries an info string")
     if ci <= oi:
         raise ValueError("closing fence does not follow opening fence")
-    return b"".join(lines[oi + 1:ci])
+    block = b"".join(lines[oi + 1:ci])
+    if not block.strip():
+        raise ValueError("fenced block is empty or whitespace-only")
+    return block
 
 
 def _sha256(data):

@@ -31,7 +31,14 @@ def main(argv):
     try:
         fd = os.open(path, os.O_APPEND | os.O_CREAT | os.O_WRONLY, 0o644)
         try:
-            os.write(fd, (line + "\n").encode("utf-8"))
+            data = (line + "\n").encode("utf-8")
+            written = 0
+            while written < len(data):
+                n = os.write(fd, data[written:])
+                if n <= 0:
+                    raise OSError("short write (%d of %d bytes)"
+                                  % (written, len(data)))
+                written += n
         finally:
             os.close(fd)
     except OSError as e:

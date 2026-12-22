@@ -214,7 +214,7 @@ def parse_project(receipt_path):
     """
     segs = [s for s in re.split(r"[/\\]", receipt_path) if s not in ("", ".")]
     project = None
-    for i in range(len(segs) - 3):
+    for i in range(len(segs) - 2):
         if segs[i] == "workspaces" and segs[i + 2] == "review-receipts":
             project = segs[i + 1]
     return project
@@ -479,6 +479,9 @@ def verify_main(argv):
     # argv[3] (slug) and argv[4] (vibe_root) are accepted for interface
     # symmetry with review mode; verify-mode checks do not consult them.
     _JUDGE = judge_token(None, receipt_path)
+    if not argv[3]:
+        sys.stderr.write("%s: slug must be non-empty\n" % TOOL)
+        emit(2, None)
 
     # Read-only: the receipt is opened "rb" only; nothing is written anywhere.
     try:
@@ -556,6 +559,9 @@ def main(argv):
 
     receipt_path, slug, vibe_root = argv[1], argv[2], argv[3]
     _JUDGE = judge_token(None, receipt_path)
+    if not slug:
+        sys.stderr.write("%s: slug must be non-empty\n" % TOOL)
+        emit(2, None)
 
     # Read-only: the receipt is opened "rb" only; nothing is written anywhere.
     try:

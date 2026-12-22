@@ -36,7 +36,7 @@ def parse_project(round_dir_path):
     segs = [s for s in re.split(r"[/\\]", round_dir_path)
             if s not in ("", ".")]
     project = None
-    for i in range(len(segs) - 3):
+    for i in range(len(segs) - 2):
         if segs[i] == "workspaces" and segs[i + 2] == "review-receipts":
             project = segs[i + 1]
     return project
@@ -53,6 +53,11 @@ def derive_gate_log(round_dir_path):
                      + r"\1review-receipts")
     last = None
     for m in pat.finditer(round_dir_path):
+        # Segment-boundary anchor: the match must start at the beginning of
+        # the string or be preceded by a path separator, so a mid-segment
+        # substring (e.g. a directory named 'myworkspaces') cannot match.
+        if m.start() > 0 and round_dir_path[m.start() - 1] not in "/\\":
+            continue
         last = m
     if last is None:
         return None
@@ -79,7 +84,14 @@ def main(argv):
     try:
         fd = os.open(log_path, os.O_APPEND | os.O_CREAT | os.O_WRONLY, 0o644)
         try:
-            os.write(fd, (line + "\n").encode("utf-8"))
+            data = (line + "\n").encode("utf-8")
+            written = 0
+            while written < len(data):
+                n = os.write(fd, data[written:])
+                if n <= 0:
+                    raise OSError("short write (%d of %d bytes)"
+                                  % (written, len(data)))
+                written += n
         finally:
             os.close(fd)
     except OSError as e:
