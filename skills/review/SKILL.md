@@ -11,7 +11,7 @@ allowed-tools:
   - skill
 ---
 
-# Review — 3-model parallel review panel (CP19)
+# Review — 3-model parallel review panel (CP20)
 
 Review is an orchestrator procedure that expands the review steps of the system
 prompt (design review, plan review, per-chunk verification, final review). It
@@ -233,6 +233,13 @@ Finding-id norm: each finding's own id is F<N> — a per-receipt sequence (F1, F
    `reviewer-<judge>.json` in `n<NNN>/` or `n<NNN>-fix/` only. Fix-round
    re-review receipts carry the `resolved:` line in `notes` per template T-F
    (§1).
+   Persistence mechanism (CP20): the orchestrator stages the panelist's
+   fenced block verbatim via `write_file` to the gitignored scratch path
+   `workspaces/<project>/.scratch/emissions/<slug>-n<NNN>-<judge>.md` and
+   invokes `python3 skills/review/assets/persist_receipt.py persist
+   <emission-file> <round-dir> <judge-token>`, which extracts the fenced
+   bytes and writes them verbatim to the round-dir receipt path; the
+   byte-identical-from-fenced-emission requirement stands unchanged.
    Panelists never write anywhere — review output travels only via the fenced
    receipt.
 
@@ -244,7 +251,7 @@ rules 1-4 verbatim on the collected receipts.
 ### State (receipts are the state)
 
 Receipts are the only normative loop state.
-Exception: notes.md transition and decision records — the accept-with-documented-residual record (§8 step 2), the residual-accept record (§8 step 7), loop-decision lines (§8 step 3), dispatch records (§8 step 1), adjudication lines (§3 rule 3, duty D2 and duty D3 (CP16)), divergence-aggregate lines (§3 rule 3), captain-direction lines (§8 step 7, enum extended with kind `finding-discharged` (CP16) and with `branch-cleanup-authorized` / `gate-duplicate-resolved` (CP19)), deviation lines (§4 step 2), the polish verification records (`polish-check` lines per the §5 polish verification paths and polish-scoped verify-receipt-v1s), and the duplicate-line adjudication records (`gate-duplicate` lines and `kind=gate-duplicate-resolved` captain-direction lines per §7 step 2) — are normative for phase transitions and loop decisions; the polish verification records are additionally normative for the §7 step 2 / §8 step 1 polish exemption tests, and the duplicate-line adjudication records for the §7 step 2 / §7 step 3 / §8 step 1 REVIEW-GATE count tests; citation-check decision lines for exit ≠ 0 (§4 step 1 sub-step 0a) are normative for the dispatch precondition they record; receipt `resolved:` lines carry two normative consumers — D1c and CP16 standing-finding discharge (§7 step 2a) — with attribution by id population, not by list membership: a `resolved:` listing is consumed by D1c iff the id is a prior corroborated blocker id, and by CP16 step 2a iff the id is an undischarged standing finding; the populations are disjoint (corroborated blockers are never in-scope for step 2a), so each listing has exactly one consumer; an id in neither population is an emission defect; STEP 2 vs STEP 3 membership carries no consumer attribution (CP16 ids share STEP 2 lists with D1c ids); receipts remain the only normative REVIEW state. Divergence-aggregate lines are normative inputs to the §8 step 3 loop judgment, the §8 step 6 churn judgment, and fix-brief scoping; deviation lines record protocol deviations; neither alters gate counts, verdicts, or rule-4 arming. Rounds live in
+Exception: notes.md transition and decision records and round-dir RELAY-NOTE persist lines — the accept-with-documented-residual record (§8 step 2), the residual-accept record (§8 step 7), loop-decision lines (§8 step 3), dispatch records (§8 step 1), adjudication lines (§3 rule 3, duty D2 and duty D3 (CP16)), divergence-aggregate lines (§3 rule 3), captain-direction lines (§8 step 7, enum extended with kind `finding-discharged` (CP16), with `branch-cleanup-authorized` / `gate-duplicate-resolved` (CP19), and with the `revisit=` token mandate inside `kind=further-round-directed` `detail=` (CP20)), deviation lines (§4 step 2; kinds `receipt-content-not-emission`, `record-mutated`, `skill-file-read` (non-exempt reads only), `cp-rollback`), the polish verification records (`polish-check` lines per the §5 polish verification paths and polish-scoped verify-receipt-v1s), the duplicate-line adjudication records (`gate-duplicate` lines and `kind=gate-duplicate-resolved` captain-direction lines per §7 step 2), and the RELAY-NOTE `persist` line kind (`persist judge=<token> sha256=<h|-> compare=<match|mismatch> source=fenced-emission`, appended per persistence to the round dir's RELAY-NOTE.md by `skills/review/assets/persist_receipt.py`) — are normative for phase transitions and loop decisions; the polish verification records are additionally normative for the §7 step 2 / §8 step 1 polish exemption tests, and the duplicate-line adjudication records for the §7 step 2 / §7 step 3 / §8 step 1 REVIEW-GATE count tests; citation-check decision lines for exit ≠ 0 (§4 step 1 sub-step 0a) are normative for the dispatch precondition they record; receipt `resolved:` lines carry two normative consumers — D1c and CP16 standing-finding discharge (§7 step 2a) — with attribution by id population, not by list membership: a `resolved:` listing is consumed by D1c iff the id is a prior corroborated blocker id, and by CP16 step 2a iff the id is an undischarged standing finding; the populations are disjoint (corroborated blockers are never in-scope for step 2a), so each listing has exactly one consumer; an id in neither population is an emission defect; STEP 2 vs STEP 3 membership carries no consumer attribution (CP16 ids share STEP 2 lists with D1c ids); receipts remain the only normative REVIEW state. Divergence-aggregate lines are normative inputs to the §8 step 3 loop judgment, the §8 step 6 churn judgment, and fix-brief scoping; deviation lines record protocol deviations; neither alters gate counts, verdicts, or rule-4 arming. Rounds live in
 `review-receipts/<target-slug>/n<NNN>/` (`reviewer-*.json` inside), where
 `NNN` is one monotonic numeric counter per target, shared by review rounds
 and fix rounds (fix rounds carry a `-fix` suffix: `n<NNN>-fix`); `NNN` is
@@ -289,8 +296,13 @@ collected.
    reads the lines when collecting; this is not a gate-time precondition
    (§4 step 2's no-gate-time-precondition clause governs) and the tests below
    remain the normative gate; id-format and overlay-pin defects are RELAY-NOTE
-   emission defects only, never automatic exclusion. The tests are
-   ordered: **staleness is tested FIRST, from the round dir's `NNN` alone**,
+   emission defects only, never automatic exclusion. A receipt not produced
+   by the persistence helper (`skills/review/assets/persist_receipt.py`)
+   from the in-band fenced emission is treated as missing for rule 1 and
+   recorded as a notes.md deviation line with
+   `kind=receipt-content-not-emission` — reconstruction of receipt content
+   from a compaction summary is a named instance of this deviation. The tests
+   are ordered: **staleness is tested FIRST, from the round dir's `NNN` alone**,
    and wins over the other two.
    - **Stale** (`NNN < SESSION`): exclude immediately, **no respawn** — a
      respawn into the same dir cannot change the dir's `NNN`. If this drops
@@ -502,7 +514,7 @@ quorum < 2 both **HOLD** for the captain — never ACCEPT.
    — `n<NNN>-fix/` dirs included) IMMEDIATELY on arrival, before any verification, adjudication,
    or gate computation. A receipt not yet persisted does not exist for quorum
    purposes.**
-   **Ordering (CP13): persist → collect-time read-back → validate.** Immediately after persisting, read the persisted file back and hash-compare `sha256(persisted file bytes)` against `sha256(extraction bytes)` — the in-band fenced extraction is the exact bytes between the opening and closing fence lines of the panelist's single fenced `review-v1.1` JSON block (fence lines and language tag excluded, no re-encoding, no newline added or removed); a missing or mismatched file mandatorily writes `deviation <slug>/<round-dir> kind=claimed-persisted-but-absent judge=<token>` to notes.md plus the existing captain surface line (one line) — no judgment call — and the receipt is treated as missing for rule-1 purposes until re-persisted. Then validate read-only: `python3 <vibe-root>/skills/review/assets/validate_receipt.py <receipt.json> <slug> <vibe-root>`, invoked only on review-v1.1 panel receipts whose round's EARLIEST notes.md dispatch record carries `cp=<CP13>` or later — the earliest dispatch record governs the applicability boundary (a round first dispatched without `cp=` and respawned with it is not a validator input); a fresh round (`NNN >= SESSION`) whose earliest dispatch record lacks `cp=` is a protocol deviation — one notes.md deviation line plus one inform-only captain line; rounds with `NNN < SESSION` are historical and never validator inputs. **Interpreter unavailable** (the invocation fails to execute at all) ⇒ write the per-session notes.md line `validation unavailable reason=interpreter-unavailable` once per session and record-and-continue for the rest of the session; rule-1 gate-time validity tests remain fully in force. Validation results are recorded as one line per receipt inside the round dir's existing `RELAY-NOTE.md` validation section (orchestrator-written, appended immediately after each run, successes included):
+   **Ordering (CP13): persist → collect-time read-back → validate.** The persist step of this ordering is helper-mediated (CP20): the orchestrator stages the panelist's fenced block verbatim via `write_file` to the gitignored scratch path `workspaces/<project>/.scratch/emissions/<slug>-n<NNN>-<judge>.md` and then invokes `python3 skills/review/assets/persist_receipt.py persist <emission-file> <round-dir> <judge-token>` — the exact staging CLI — which writes the fenced extraction bytes verbatim to the round-dir receipt path, reads them back and byte-compares, and appends the round dir's RELAY-NOTE.md the line `persist judge=<token> sha256=<h|-> compare=<match|mismatch> source=fenced-emission`. Immediately after persisting, read the persisted file back and hash-compare `sha256(persisted file bytes)` against `sha256(extraction bytes)` — the in-band fenced extraction is the exact bytes between the opening and closing fence lines of the panelist's single fenced `review-v1.1` JSON block (fence lines and language tag excluded, no re-encoding, no newline added or removed); a missing or mismatched file mandatorily writes `deviation <slug>/<round-dir> kind=claimed-persisted-but-absent judge=<token>` to notes.md plus the existing captain surface line (one line) — no judgment call — and the receipt is treated as missing for rule-1 purposes until re-persisted. Then validate read-only: `python3 <vibe-root>/skills/review/assets/validate_receipt.py <receipt.json> <slug> <vibe-root>`, invoked only on review-v1.1 panel receipts whose round's EARLIEST notes.md dispatch record carries `cp=<CP13>` or later — the earliest dispatch record governs the applicability boundary (a round first dispatched without `cp=` and respawned with it is not a validator input); a fresh round (`NNN >= SESSION`) whose earliest dispatch record lacks `cp=` is a protocol deviation — one notes.md deviation line plus one inform-only captain line; rounds with `NNN < SESSION` are historical and never validator inputs. **Interpreter unavailable** (the invocation fails to execute at all) ⇒ write the per-session notes.md line `validation unavailable reason=interpreter-unavailable` once per session and record-and-continue for the rest of the session; rule-1 gate-time validity tests remain fully in force. Validation results are recorded as one line per receipt inside the round dir's existing `RELAY-NOTE.md` validation section (orchestrator-written, appended immediately after each run, successes included):
    ```text
    validation judge=<token> exit=<0|1|2> defects=<none|class;...|validator-error>
    ```
@@ -743,6 +755,11 @@ where `<project>` is parsed from the round-dir path per `parse_project`
 (the last `workspaces/<project>/review-receipts/` segment, the same rule
 `validate_receipt.py` uses), never by globbing; unparseable ⇒
 `ws=unknown` + one deviation line (existing clause unchanged).
+Gate-log lines are appended via `python3 skills/review/assets/gate_log.py
+<round-dir-path> <line>` (CP20), which derives the log path via
+`parse_project` from the round-dir path — the orchestrator never types a
+log path; unparseable ⇒ exit 2 with `ws=unknown reason=unparseable-round-dir`
+and nothing written (the orchestrator records the deviation).
 
 - `REVIEW-DISPATCH` — one per dispatch, every dispatch emits exactly one:
   `REVIEW-DISPATCH: target=<slug> ws=<ws> round_dir=<nNNN[-fix]> phase=<sweep|re-review|resolution-only> core=REVIEW-CORE-v1.4 classes=defect-classes-v1 overlay=<name> dir_precreated=true`
@@ -780,6 +797,14 @@ synthesis.
   per round dir recording the slug, the round dir, and that persistence was
   byte-identical from the panelists' fenced emissions — never a `.json`
   sibling, so it is never collected as a receipt. The same per-round-dir `RELAY-NOTE.md` also carries the validation section (§4 step 2: one `validation judge=<token> exit=<0|1|2> defects=<...>` line per receipt) and records validator emission-defect records (id-format, overlay-pin, style-cap) plus orchestrator-detected resolved-line emission defects (malformed, absent, or contradictory `resolved:` lines — an id both re-filed and listed resolved is a contradiction, treated as unresolved); the mandate is unchanged — one `RELAY-NOTE.md` per round dir, never a `.json` sibling, never collected as a receipt. The same per-round-dir `RELAY-NOTE.md` also records, at dispatch time, each dispatch's carried id lists — one line per judge per dispatch: `carried judge=<token> step=<2|3> ids=<round-dir-qualified-id>[, ...]|none` — the durable ground truth for solicitedness of `resolved:` dispositions under §7 step 2a (readable post-compaction; a dispatch that carried ids without writing the lines is a protocol deviation).
+- Helper mandate (CP20): receipt persistence goes through
+  `skills/review/assets/persist_receipt.py` from the staged emission (§2,
+  §4 step 2), notes.md lines through `skills/review/assets/record.py`
+  (sole append writer, append-only), and gate-log lines through
+  `skills/review/assets/gate_log.py` (path derived via `parse_project`);
+  heredoc, echo, and edit/in-place writes are banned on round-dir receipt
+  paths and record files — gitignored scratch inputs (e.g.
+  `workspaces/<project>/.scratch/`) may use any write mechanism.
 - Absent or malformed fenced output ⇒ the normal rule-1 respawn → exclusion →
   HOLD path (unchanged).
 - Documented residual: reviewer `bash` remains available and shell redirection
