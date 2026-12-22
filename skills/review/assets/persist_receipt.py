@@ -68,7 +68,8 @@ def extract_fenced_block(data):
     are excluded; the content bytes are returned exactly as they appear, with
     no re-encoding. Raises ValueError unless the data carries exactly one
     well-formed fenced block (one opening fence, one matching closing fence,
-    no other fence lines).
+    no other fence lines) whose extracted content is non-empty and not
+    whitespace-only.
     """
     lines = _lines_keepends(data)
     fences = []  # (line_index, fence_char, fence_len, rest)

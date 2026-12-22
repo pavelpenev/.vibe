@@ -42,11 +42,12 @@ exclusion); they are evaluated in order and their tokens are joined with ";".
 
 Exit codes: 0 = valid for rule-1 purposes (emission defects, if any, listed in
 defects=); 1 = malformed (checks 1-4); 2 = validator execution error (usage
-error, receipt missing/unreadable, pin block unparseable, <project>
-unparseable from the receipt path, unexpected exception). On exit 2 the
-orchestrator retries the invocation once; if the error persists it records
-defects=validator-error, treats the receipt as unvalidated (rule-1 gate tests
-still apply), and writes one inform-only captain line.
+error: wrong argument count or empty slug; receipt missing/unreadable; pin
+block unparseable; <project> unparseable from the receipt path; unexpected
+exception). On exit 2 the orchestrator retries the invocation once; if the
+error persists it records defects=validator-error, treats the receipt as
+unvalidated (rule-1 gate tests still apply), and writes one inform-only
+captain line.
 
 Stdout: exactly one machine-parseable line
     judge=<token> exit=<0|1|2> defects=<none|class;...|validator-error>
@@ -76,8 +77,10 @@ Verify mode (--verify) contract (TOOL_VERSION 1.2):
   defects=schema-fields (mode/version mismatch).
 
   <slug> and <vibe-root> are accepted for interface symmetry with review
-  mode; verify-mode checks do not consult them (the verify schema assets
-  carry no round-dir or overlay-pin-block references).
+  mode; verify-mode schema checks do not consult them (the verify schema
+  assets carry no round-dir or overlay-pin-block references) — <slug> is
+  consulted only for the entry check that it is non-empty (an empty slug is
+  a usage error, exit 2), and <vibe-root> is not consulted at all.
 
   Checks (in order; the first failing check determines the exit-1 defect
   token):
@@ -93,8 +96,8 @@ Verify mode (--verify) contract (TOOL_VERSION 1.2):
 
   Exit codes: 0 = valid (defects=none); 1 = schema/validation defect
   (defects token from {parse, schema-fields, verdict-enum, execution-order});
-  2 = usage/IO error (defects=usage: wrong argument count, receipt
-  missing/unreadable, or unexpected exception).
+  2 = usage/IO error (defects=usage: wrong argument count, empty slug,
+  receipt missing/unreadable, or unexpected exception).
 
   Verify-mode defects vocabulary: parse, schema-fields, verdict-enum,
   execution-order, usage (exit 2 only). This vocabulary is separate from,

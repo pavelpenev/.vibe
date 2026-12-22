@@ -43,27 +43,46 @@ def parse_project(round_dir_path):
 
 
 def derive_gate_log(round_dir_path):
-    """Return the derived review-gate.log path, or None if unparseable."""
+    """Return the derived review-gate.log path, or None if unparseable.
+
+    Consistent with parse_project on every input shape it accepts: the
+    project is the segment of the LAST workspaces/<project>/review-receipts
+    occurrence under parse_project's normalization ('' and '.' segments
+    dropped, both '/' and '\\' accepted as separators, doubled separators
+    collapsed), and the gate log lives at the workspaces/<project> prefix of
+    that same occurrence, preserving the original separator characters.
+    Returns None exactly when parse_project returns None.
+    """
     project = parse_project(round_dir_path)
     if project is None:
         return None
-    # Locate the last workspaces/<project>/review-receipts occurrence in the
-    # raw path and cut the prefix there, preserving the original separators.
-    pat = re.compile(r"workspaces([/\\])" + re.escape(project)
-                     + r"\1review-receipts")
-    last = None
-    for m in pat.finditer(round_dir_path):
-        # Segment-boundary anchor: the match must start at the beginning of
-        # the string or be preceded by a path separator, so a mid-segment
-        # substring (e.g. a directory named 'myworkspaces') cannot match.
-        if m.start() > 0 and round_dir_path[m.start() - 1] not in "/\\":
-            continue
-        last = m
-    if last is None:
-        return None
-    sep = last.group(1)
-    return (round_dir_path[:last.start()] + "workspaces" + sep + project
-            + sep + "review-gate.log")
+    # Tokenize the raw path into segments with the raw separator run
+    # preceding each and the raw start offset of each, then apply
+    # parse_project's normalization (drop '' and '.' segments) to locate
+    # the LAST workspaces/<project>/review-receipts occurrence — the same
+    # occurrence parse_project keys on.
+    parts = re.split(r"([/\\]+)", round_dir_path)
+    segs = []  # (sep_before, segment, raw_start)
+    offset = 0
+    for k in range(0, len(parts), 2):
+        seg = parts[k]
+        sep = parts[k - 1] if k > 0 else ""
+        start = offset
+        offset += len(seg)
+        if k + 1 < len(parts):
+            offset += len(parts[k + 1])
+        if seg not in ("", "."):
+            segs.append((sep, seg, start))
+    cut = None
+    for i in range(len(segs) - 2):
+        if (segs[i][1] == "workspaces" and segs[i + 1][1] == project
+                and segs[i + 2][1] == "review-receipts"):
+            cut = i
+    if cut is None:
+        return None  # unreachable: parse_project succeeded above
+    return (round_dir_path[:segs[cut][2]] + "workspaces"
+            + segs[cut + 1][0] + project + segs[cut + 2][0]
+            + "review-gate.log")
 
 
 def main(argv):
