@@ -15,7 +15,7 @@ disable_selection_animation = true
 allowed_models = [
     "mistral-5-0-flash",
     "mistral-5-0-nano",
-    "deepseek-v4-1-flash-1017",
+    "deepseek-v4.1-flash",
 ]
 
 [utility_models]
@@ -79,3 +79,19 @@ alias = "mistral-5-0-nano"
 [[models]]
 auto_compact_threshold = 500000
 alias = "deepseek-v4-1-flash-1017"
+
+[[providers]]
+name = "opencode-go"
+api_base = "https://opencode.ai/inference/go/openai/v1"
+api_key_env_var = "OPENCODE_API_KEY"
+api_style = "openai"
+backend = "generic"
+extra_headers = { "x-opencode-session" = "be306285-70ab-476b-9b19-f30a47fa2082" }
+
+[[models]]
+name = "deepseek-v4.1-flash"
+provider = "opencode-go"
+alias = "deepseek-v4-1-flash-1214"
+auto_compact_threshold = 500000
+max_context_length = 1000000
+supports_images = true

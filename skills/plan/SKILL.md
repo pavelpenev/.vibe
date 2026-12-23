@@ -1,6 +1,6 @@
 ---
 name: plan
-description: "Run the planning phase: take a user-accepted design, orchestrate the planner subagent, and manage the plan review loop via the 3-model review panel in skills/review/SKILL.md until the user accepts a concrete, bounded, verifiable plan."
+description: "Run the planning phase: take a user-accepted design, orchestrate the planner subagent, and manage the plan review loop via the 3-model review panel in skills/review/SKILL.md until the review gate accepts a concrete, bounded, verifiable plan; explicit user acceptance is required once, at instructed-scope completion (see `Instruction-scoped completion` in prompts/orchestrator.md)."
 user-invocable: true
 allowed-tools:
   - read_file
@@ -13,7 +13,7 @@ allowed-tools:
 
 # Plan
 
-Plan is an orchestrator procedure covering the system prompt's planning phase: read the user-accepted design, produce a concrete plan via the `planner` subagent, and iterate review/fix cycles until the user accepts. The orchestrator owns the final plan.
+Plan is an orchestrator procedure covering the system prompt's planning phase: read the user-accepted design, produce a concrete plan via the `planner` subagent, and iterate review/fix cycles until the review gate accepts the plan; explicit user acceptance is required once, at instructed-scope completion (see `Instruction-scoped completion` in prompts/orchestrator.md). The orchestrator owns the final plan.
 
 ## Phase 1 — Read the design
 
@@ -46,11 +46,11 @@ agents_spawn(config_name="planner", prompt="Plan for: <design goal>. Design: <ac
 
 5. **Synthesize.** The orchestrator owns the plan — adjust chunk boundaries, fix missing dependencies, ensure the plan matches the accepted design. If the plan contradicts the design, trust the design unless the conflict is with authoritative project policy; flag that conflict and retain only an intentional, user-approved exception.
 
-## Phase 3 — Review loop until acceptance
+## Phase 3 — Review loop until gate acceptance
 
 6. Run a review round via the panel protocol in `skills/review/SKILL.md`: spawn `reviewer-ds` + `reviewer-m5f` + `reviewer-nano` in parallel (one parallel block, artifact_type `plan`, overlay skill `overlay-plan`), passing the plan, the design, and prior findings. Collect the three `review-v1.1` receipts and apply the manual corroboration gate (rules 1-4, skills/review/SKILL.md section 3). Ask the panel to compare planned project limits and verification commands against the current scoped `AGENTS.md` and canonical runner, and flag any unexplained mismatch. Plan artifacts are markdown, so every round dispatch first runs the pre-dispatch citation check defined normatively in `skills/review/SKILL.md` §4 step 1 sub-step (0a).
-7. If the gate accepts the round, present the plan inline to the user and wait for acceptance. Otherwise dispatch a fix brief to the planner, which re-derives the plan per the review skill's revision-authorship rule (section 8 step 5: re-derived, not patched), and re-review the re-derived artifact as a gated round.
-8. **Stopping conditions** (per the review skill's section 8 loop contract - there is no hard round cap): stop when the corroboration gate accepts the round with no armed fix, or when a terminal round records `residual-accept` per review skill §8 step 7. The orchestrator judges done-ness and diminishing returns itself; it stops and surfaces to the user only on ESCALATE/HOLD conditions, the mandatory soft stop-and-think non-convergence judgment (at 2 session fix-rounds and every 2 further fix-rounds), or genuine undecidability. On churn (section 8 step 6), the plan is re-derived off-loop from the invariants the recurring findings cascade into, then re-enters a gated round.
+7. If the gate accepts the round, present the plan inline to the user with one inform line and wait for acceptance only when the instructed scope ends at planning (user acceptance once, at instructed-scope completion — see `Instruction-scoped completion` in prompts/orchestrator.md); if the scope continues to implementation, proceed via the transition-gate routes (skills/review/SKILL.md §8 step 2, line 698). Otherwise dispatch a fix brief to the planner, which re-derives the plan per the review skill's revision-authorship rule (section 8 step 5: re-derived, not patched), and re-review the re-derived artifact as a gated round.
+8. **Stopping conditions** (per the review skill's section 8 loop contract - there is no hard round cap): stop when the corroboration gate accepts the round with no armed fix, or when a terminal round records `residual-accept` per review skill §8 step 7. The orchestrator judges done-ness and diminishing returns itself; it stops the turn and surfaces to the user as a retained turn-stop ONLY on the E1 secrets relay (skills/review/SKILL.md line 384: relay verbatim to the captain before anything else, never dropped or downgraded). E2, E3, and E4 escalations, HOLD conditions, the mandatory soft stop-and-think non-convergence judgment (at 2 session fix-rounds and every 2 further fix-rounds), and genuine undecidability are park-and-surface events: one inform-only captain line is surfaced, and the session turn continues on other in-scope workstreams. On churn (section 8 step 6), the plan is re-derived off-loop from the invariants the recurring findings cascade into, then re-enters a gated round.
 
 ## Plan content
 
@@ -90,5 +90,5 @@ When the change spans multiple subsystems or touches shared interfaces, addition
 ## Constraints
 
 - Do not implement the plan — planning only.
-- The orchestrator owns the plan — the planner advises, the orchestrator decides, the user accepts.
+- The orchestrator owns the plan — the planner advises, the orchestrator decides; explicit user acceptance is required once, at instructed-scope completion (see `Instruction-scoped completion` in prompts/orchestrator.md).
 - Reviewers are read-only; fixes between rounds are re-derived by the planner via a fix brief (review skill section 8 step 5) - the orchestrator dispatches the brief, it does not patch the plan.

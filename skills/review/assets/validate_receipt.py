@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Collect-time review-receipt validator (CP14; TOOL_VERSION 1.2).
+"""Collect-time review-receipt validator (CP14; TOOL_VERSION 1.3).
 
 Two modes:
 
-  Review mode (unchanged since TOOL_VERSION 1.1; checks 1-7 byte-compatible):
-    python3 <vibe-root>/skills/review/assets/validate_receipt.py <receipt.json> <slug> <vibe-root>
+  Review mode (checks 1-7 unchanged since TOOL_VERSION 1.1 and byte-compatible
+  with TOOL_VERSION 1.2; check 8 core-pin new in TOOL_VERSION 1.3, CP22):
+    python3 <vibe-root>/skills/review/assets/validate_receipt.py [--core-version <v>] <receipt.json> <slug> <vibe-root>
 
   Verify mode (new in TOOL_VERSION 1.2, CP20 chunk C):
     python3 <vibe-root>/skills/review/assets/validate_receipt.py --verify <receipt.json> <slug> <vibe-root>
@@ -23,6 +24,10 @@ Declared inputs:
                   for the check-5 cross-reference exemption.
   <vibe-root>     reads the §2 fenced overlay-pin block from
                   <vibe-root>/skills/review/SKILL.md (check 6).
+  --core-version <v>  optional (TOOL_VERSION 1.3, check 8): the
+                  dispatch-declared core version token, sourced from the
+                  dispatch record's pins= field (the core:v<version>
+                  token). Absent ⇒ check 8 does not run (not applicable).
 
 Read-only guarantee: the receipt is opened "rb" only; this tool writes nothing
 anywhere. Drill: sha256 of the receipt identical before/after every run.
@@ -35,15 +40,21 @@ Checks (in order) and consequence classes:
   5  finding-id format per the §2 id-format norm  exit 0  defects=id-format
   6  overlay-pin match vs the §2 fenced pin block exit 0  defects=overlay-pin
   7  STYLE_READABILITY count <= 5                 exit 0  defects=style-cap
+  8  core-pin: dispatch-declared core version vs  exit 0  defects=core-pin
+     the on-disk core asset's version: field (only
+     when --core-version is given and the mapped
+     asset exists on disk; see the check-8 section
+     below)
 
 Checks 1-4 short-circuit: the first failing check determines the exit-1 defect
-token. Checks 5-7 are emission-defect classes (RELAY-NOTE-only, never
+token. Checks 5-8 are emission-defect classes (RELAY-NOTE-only, never
 exclusion); they are evaluated in order and their tokens are joined with ";".
 
 Exit codes: 0 = valid for rule-1 purposes (emission defects, if any, listed in
 defects=); 1 = malformed (checks 1-4); 2 = validator execution error (usage
-error: wrong argument count or empty slug; receipt missing/unreadable; pin
-block unparseable; <project> unparseable from the receipt path; unexpected
+error: wrong argument count, unknown option, or missing, duplicate, or empty
+--core-version value; empty slug; receipt missing/unreadable; pin block
+unparseable; <project> unparseable from the receipt path; unexpected
 exception). On exit 2 the orchestrator retries the invocation once; if the
 error persists it records defects=validator-error, treats the receipt as
 unvalidated (rule-1 gate tests still apply), and writes one inform-only
@@ -56,11 +67,43 @@ section (the record line itself is written by the orchestrator, not by this
 tool), one line per receipt inside the round dir's existing RELAY-NOTE:
     validation judge=<token> exit=<0|1|2> defects=<none|class;...|validator-error>
 Fixed defects vocabulary: parse, schema-version, schema-fields,
-verdict-inconsistency, id-format, overlay-pin, style-cap, validator-error
-(exit=2 only; exit-2 lines never read defects=none). judge=<token> is derived
+verdict-inconsistency, id-format, overlay-pin, style-cap, core-pin,
+validator-error (exit=2 only; exit-2 lines never read defects=none). judge=<token> is derived
 from the receipt's reviewer field (a leading "reviewer-" prefix is stripped),
 falling back to the receipt filename (reviewer-<token>.json), else "unknown".
 Diagnostics go to stderr.
+
+Check 8 core-pin (TOOL_VERSION 1.3, CP22 chunk P2.2) — mandatory semantics:
+
+  --core-version <v> is an optional orchestrator-passed argument, sourced
+  from the dispatch record's pins= field (the core:v<version> token). When
+  the argument is ABSENT, check 8 does not run at all (not applicable); the
+  §8 step 1 default "lacking pins= ⇒ check 8 not applicable" is therefore
+  fail-open, and the §3 State "fail-closed defaults" wording overclaims for
+  pins= — flagged for P2.3, which amends that wording honestly.
+
+  Normalization rule (one rule; both declared forms normalize identically):
+  a single leading "v" is stripped from the declared token (v1.5 and 1.5
+  both normalize to 1.5). The normalized version maps to the asset path
+  <vibe-root>/skills/review/assets/review-core-v<version>.md, and the
+  comparison is against the asset's internal UNPREFIXED version: field
+  (review-core-v1.4.md carries "version: 1.4"). An asset whose version:
+  field is missing or ambiguous (conflicting values) is treated as a pin
+  mismatch and flagged.
+
+  Absent-asset semantics (n001/m5f:F7): if the mapped asset does not exist
+  on disk, check 8 is NOT APPLICABLE — no core-pin flag is emitted. This
+  prevents false flags during parallel chunk windows (e.g. the P2.1 ∥ P2.2
+  window, when the declared v1.5 asset may not exist yet). Honest
+  consequence: a declared-but-never-created version passes unflagged
+  (fail-open by design).
+
+  Honest scoping: check 8 detects orchestrator-side drift only; it CANNOT
+  detect panelist read-drift (review-v1.1 carries no core field; the schema
+  is frozen). Consequence class: emission defect (defects=core-pin), exit 0,
+  RELAY-NOTE-only, never exclusion. The defects vocabulary is extended with
+  core-pin; the validation-line field grammar is unchanged; checks 1-7 are
+  byte-compatible with TOOL_VERSION 1.2.
 
 Verify mode (--verify) contract (TOOL_VERSION 1.2):
 
@@ -120,7 +163,9 @@ rule 10 in the review-core asset (check 4's reverse direction — "NEEDS_WORK is
 reserved for >=1 blocking finding"), the §2 fenced pin block (check 6), the §2
 id-format norm (check 5). Verify mode normative homes (lockstep): frozen
 assets verify-receipt-schema-v1.md and verify-receipt-schema-v2.md (the v2
-asset is mandate-revertible but never deleted on revert). TOOL_VERSION rides
+asset is mandate-revertible but never deleted on revert). Check 8 normative
+home (lockstep with P2.3): the dispatch record's pins= field (§8 step 1) and
+the pinned core asset's version: field. TOOL_VERSION rides
 receipt-schema bumps, pin-block / id-norm changes, and REVIEW-CORE changes
 that alter any declared check.
 """
@@ -136,7 +181,13 @@ TOOL = "validate_receipt"
 # receipts against the frozen verify schema assets; version detected by fields
 # (top-level git key presence), never a schema_version literal. Review mode
 # (checks 1-7) is byte-compatible and unchanged.
-TOOL_VERSION = "1.2"
+# Changelog 1.3 (CP22 chunk P2.2): add the optional --core-version argument
+# and check 8 core-pin comparing the dispatch-declared core version (from the
+# dispatch record's pins= field) against the on-disk review-core asset's
+# version: field, with v-prefix normalization and absent-asset not-applicable
+# semantics. Review-mode checks 1-7 and verify mode are byte-compatible and
+# unchanged.
+TOOL_VERSION = "1.3"
 
 SCHEMA_VERSION = "review-v1.1"
 ARTIFACT_TYPES = frozenset({"design", "plan", "code", "prose", "claim"})
@@ -157,6 +208,7 @@ OWN_ID_RE = re.compile(r"F\d+")  # used with fullmatch: own ids are ^F\d+$
 PIN_ROW_RE = re.compile(r"^overlay-pin\s+name=(\S+)\s+version=(\S+)\s*$")
 FENCE_RE = re.compile(r"^(`{3,}|~{3,})")
 REVIEWER_FILE_RE = re.compile(r"^reviewer-([A-Za-z0-9_-]+)\.json$")
+CORE_ASSET_VERSION_RE = re.compile(r"^version:\s*(\S+)\s*$")  # check 8
 
 
 class PinBlockError(Exception):
@@ -547,6 +599,96 @@ def verify_main(argv):
     emit(0, [])
 
 
+# --- Check 8 core-pin (TOOL_VERSION 1.3, CP22) ----------------------------
+# Normative homes (lockstep with P2.3): the dispatch record's pins= field
+# (§8 step 1) and the pinned core asset's version: field.
+
+
+def parse_review_args(argv):
+    """Parse review-mode arguments: [--core-version <v>] <receipt> <slug>
+    <vibe-root>. Returns (receipt_path, slug, vibe_root, core_version), where
+    core_version is the raw declared token or None when the flag is absent
+    (check 8 then does not run). Usage errors exit 2.
+    """
+    args = argv[1:]
+    positional = []
+    core_version = None
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--core-version":
+            if core_version is not None:
+                sys.stderr.write("%s: duplicate --core-version\n" % TOOL)
+                emit(2, None)
+            if i + 1 >= len(args):
+                sys.stderr.write(
+                    "%s: --core-version requires a value\n" % TOOL)
+                emit(2, None)
+            core_version = args[i + 1]
+            i += 2
+        elif a.startswith("--"):
+            sys.stderr.write("%s: unknown option %r\n" % (TOOL, a))
+            emit(2, None)
+        else:
+            positional.append(a)
+            i += 1
+    if len(positional) != 3:
+        sys.stderr.write(
+            "usage: python3 %s [--core-version <v>] <receipt.json> <slug> "
+            "<vibe-root>\n" % os.path.basename(argv[0] if argv else TOOL))
+        emit(2, None)
+    return positional[0], positional[1], positional[2], core_version
+
+
+def normalize_core_version(token):
+    """Strip one leading "v" from the declared pins= token (v1.5 -> 1.5).
+
+    Both the v-prefixed and unprefixed declared forms normalize identically;
+    the core asset's internal version: field is unprefixed.
+    """
+    return token[1:] if token.startswith("v") else token
+
+
+def core_pin_mismatch(vibe_root, core_version):
+    """Check 8: True when the core-pin defect must be emitted, False when the
+    check is not applicable or the declared pin matches the on-disk asset.
+
+    The normalized declared version maps to
+    <vibe-root>/skills/review/assets/review-core-v<version>.md; when that
+    asset does not exist on disk the check is not applicable (no flag — a
+    declared-but-never-created version passes unflagged, by design). The
+    comparison is against the asset's internal unprefixed version: field; an
+    asset whose version: field is missing or ambiguous is flagged.
+    """
+    version = normalize_core_version(core_version)
+    if not version:
+        fail2("--core-version value normalizes to an empty version")
+    asset = os.path.join(vibe_root, "skills", "review", "assets",
+                         "review-core-v%s.md" % version)
+    if not os.path.isfile(asset):
+        note("check 8 (core-pin): asset %s absent — check not applicable"
+             % asset)
+        return False
+    rows = []
+    try:
+        with open(asset, "r", encoding="utf-8") as fh:
+            for line in fh:
+                m = CORE_ASSET_VERSION_RE.match(line.strip())
+                if m:
+                    rows.append(m.group(1))
+    except (OSError, UnicodeDecodeError) as e:
+        fail2("core asset unreadable: %s" % e)
+    if len(set(rows)) != 1:
+        note("check 8 (core-pin): asset %s has no unambiguous version: field"
+             % asset)
+        return True
+    if rows[0] != version:
+        note("check 8 (core-pin): asset %s version: %s != declared %s"
+             % (asset, rows[0], version))
+        return True
+    return False
+
+
 def main(argv):
     global _MODE, _JUDGE
     if len(argv) >= 2 and argv[1] == "--verify":
@@ -554,13 +696,7 @@ def main(argv):
         verify_main(argv)
         return
     _MODE = "review"
-    if len(argv) != 4:
-        sys.stderr.write(
-            "usage: python3 %s <receipt.json> <slug> <vibe-root>\n"
-            % os.path.basename(argv[0] if argv else TOOL))
-        emit(2, None)
-
-    receipt_path, slug, vibe_root = argv[1], argv[2], argv[3]
+    receipt_path, slug, vibe_root, core_version = parse_review_args(argv)
     _JUDGE = judge_token(None, receipt_path)
     if not slug:
         sys.stderr.write("%s: slug must be non-empty\n" % TOOL)
@@ -651,6 +787,12 @@ def main(argv):
         note("check 7 (style-cap): %d STYLE_READABILITY findings > cap %d"
              % (n_style, STYLE_CAP))
         defects.append("style-cap")
+
+    # Check 8 — core-pin: dispatch-declared core version vs the on-disk core
+    # asset's version: field (TOOL_VERSION 1.3, exit-0 emission-defect
+    # class). Absent --core-version or absent mapped asset => not applicable.
+    if core_version is not None and core_pin_mismatch(vibe_root, core_version):
+        defects.append("core-pin")
 
     emit(0, defects)
 

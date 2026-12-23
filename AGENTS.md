@@ -36,8 +36,8 @@ lines.
 Skills are loaded via the skill tool. Direct reads via bash/read_file of
 skills/*/SKILL.md normative files outside the standing exemptions are recorded
 as kind=skill-file-read deviations. Exempt and permitted (not deviations), per
-prompts/orchestrator.md:69: mechanical extraction and verification reads, and
-reads of asset/support files referenced by a loaded skill. prompts/orchestrator.md:69
+prompts/orchestrator.md:83: mechanical extraction and verification reads, and
+reads of asset/support files referenced by a loaded skill. prompts/orchestrator.md:83
 is referenced only; that file is not edited.
 
 ## Degraded mode
