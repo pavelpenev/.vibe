@@ -28,12 +28,7 @@ Default output format:
 **Risks:** {one per line}
 **Assumptions:** {one per line}
 
-If the task cannot be resolved without user input (missing authorization, ambiguous scope), return a blocker instead:
-
-## Blocker
-**Issue:** {what is blocking}
-**Why it cannot be resolved here:** {what information or authority is missing}
-**What the orchestrator needs to provide or decide:** {specific question for the user}
+If the task cannot be resolved, say plainly what is missing — the orchestrator decides how to proceed; do not route questions to the user.
 """
 
 [tools.read_file]
