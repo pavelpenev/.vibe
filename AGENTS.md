@@ -31,7 +31,7 @@ summaries are never a record source.
 
 Skills are loaded via the skill tool, never by reading SKILL.md files directly.
 
-## Autonomy and stop/ask authority
+## Autonomy
 
 Standing authorization covers reversible-in-scope decisions — the orchestrator
 decides reversible in-scope matters. Hard stops live in the system prompt's Hard
